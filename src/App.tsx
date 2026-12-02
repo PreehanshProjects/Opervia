@@ -163,6 +163,8 @@ export default function App() {
   } | null>(null);
   const [customerEdit, setCustomerEdit] = useState<Customer | undefined>();
   const [expenseEdit, setExpenseEdit] = useState<Expense | undefined>();
+  // Keep an unfinished batch when the sheet is closed, only within this workspace session.
+  const [expenseDraft, setExpenseDraft] = useState<Expense[]>([]);
   const [paymentOpen, setPaymentOpen] = useState(false);
   // Set when "Add customer" is used from inside the invoice form. The customer
   // dialog then stacks on top instead of replacing the invoice dialog, so the
@@ -211,6 +213,7 @@ export default function App() {
         setAuthLoading(false);
         if (event === "PASSWORD_RECOVERY") setRecovery(true);
         if (event === "SIGNED_OUT") {
+          setExpenseDraft([]);
           loadGeneration.current++;
           setData(emptyData());
           setSelected(null);
@@ -300,19 +303,13 @@ export default function App() {
       setError("");
       return true;
     }
-    if (customerOverInvoice) {
-      closeStackedCustomer();
-      return true;
-    }
-    // Back out of a correction to the invoice it belongs to, not out of the
-    // dialog: the edits are still on screen and still unsaved.
-    if (editing) {
-      setEditing(false);
-      setError("");
-      return true;
-    }
-    if (modal) {
-      closeModal();
+    if (modal || customerOverInvoice) {
+      // Use the visible dialog's close action so native Back respects unsaved edits too.
+      document
+        .querySelector<HTMLButtonElement>(
+          ".modal:not([inert]) .modal-header button",
+        )
+        ?.click();
       return true;
     }
     if (page !== "Overview") {
@@ -373,7 +370,7 @@ export default function App() {
   async function retryWrite() {
     const last = lastWrite.current;
     if (!last || busy) return;
-    await act(last.work, last.success);
+    return await act(last.work, last.success);
   }
   /**
    * Called after every write. It refreshes reference data and the headline
@@ -688,6 +685,7 @@ export default function App() {
     setError("");
   }
   async function logout() {
+    setExpenseDraft([]);
     clearRescuedDraft();
     if (demo) {
       setDemo(false);
@@ -769,6 +767,17 @@ export default function App() {
         : api.listExpenses(expenseQuery),
     JSON.stringify([expenseQuery, demo, dataVersion]),
     page === "Expenses",
+  );
+  // Suggestions are a small, separate query: a filtered list is not expense history.
+  // Tag the result with its account so cached suggestions never cross a sign-in.
+  const recentExpenses = useQuery(
+    async () => {
+      const owner = session!.user.id;
+      const result = await api.listExpenses({ limit: 12, offset: 0 });
+      return { owner, rows: result.rows };
+    },
+    JSON.stringify([session?.user.id, dataVersion]),
+    !!session && !demo && modal === "expense" && !expenseEdit,
   );
   const ledgerQuery: LedgerQuery = {
     // The cash book covers the whole business; see LedgerMode.
@@ -1303,31 +1312,50 @@ export default function App() {
         >
           <ExpenseForm
             expense={expenseEdit}
+            draft={expenseDraft}
+            onDraftChange={setExpenseDraft}
+            recent={
+              demo
+                ? [...data.expenses].reverse()
+                : recentExpenses.data?.owner === session?.user.id
+                  ? recentExpenses.data?.rows
+                  : []
+            }
             busy={busy}
             onDelete={
               expenseEdit
                 ? () => setConfirming({ kind: "expense", expense: expenseEdit })
                 : undefined
             }
-            onSave={async (expense) => {
+            onSave={async (expenses, keepOpen) => {
               const ok = await act(
                 async () => {
                   if (demo)
                     setData((d) => ({
                       ...d,
                       expenses: [
-                        ...d.expenses.filter((x) => x.id !== expense.id),
-                        expense,
+                        ...d.expenses.filter(
+                          (x) => !expenses.some((e) => e.id === x.id),
+                        ),
+                        ...expenses,
                       ],
                     }));
                   else {
-                    await api.saveExpense(expense);
+                    await api.saveExpenses(expenses);
                     await sync();
                   }
                 },
-                expenseEdit ? "Expense updated" : "Expense recorded",
+                expenseEdit
+                  ? "Expense updated"
+                  : expenses.length === 1
+                    ? "Expense recorded"
+                    : `${expenses.length} expenses recorded`,
               );
-              if (ok) closeModal();
+              if (ok) {
+                if (!expenseEdit) setExpenseDraft([]);
+                if (!keepOpen) closeModal();
+              }
+              return !!ok;
             }}
           />
           {error && (
@@ -1335,8 +1363,13 @@ export default function App() {
               error={error}
               canRetry={canRetry}
               busy={busy}
-              onRetry={retryWrite}
-              safe="Trying again will not record the expense twice."
+              onRetry={async () => {
+                if (await retryWrite()) {
+                  if (!expenseEdit) setExpenseDraft([]);
+                  closeModal();
+                }
+              }}
+              safe="Trying again will not record these expenses twice."
             />
           )}
         </ModalShell>

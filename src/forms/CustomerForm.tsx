@@ -42,6 +42,22 @@ export default function CustomerForm({
   return (
     <form
       className="form-body"
+      data-dirty={
+        JSON.stringify(form) !==
+          JSON.stringify(
+            customer ?? {
+              id: form.id,
+              name: "",
+              address: "",
+              phone: "",
+              email: "",
+              brn: "",
+            },
+          ) ||
+        owed.amount !== (opening?.amount ?? 0) ||
+        owed.note !== (opening?.note ?? "") ||
+        owed.date !== (opening?.date ?? today())
+      }
       onSubmit={(e) => {
         e.preventDefault();
         void onSave({ ...form, name: form.name.trim() }, owed);
@@ -67,6 +83,16 @@ export default function CustomerForm({
               required={k === "name"}
               maxLength={k === "address" ? 500 : 200}
               type={k === "email" ? "email" : k === "phone" ? "tel" : "text"}
+              autoComplete={
+                k === "phone"
+                  ? "section-customer tel"
+                  : k === "email"
+                    ? "section-customer email"
+                    : k === "address"
+                      ? "section-customer street-address"
+                      : "off"
+              }
+              autoCapitalize={k === "email" ? "none" : undefined}
               value={form[k]}
               onChange={(e) => setForm({ ...form, [k]: e.target.value })}
             />

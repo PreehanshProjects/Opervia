@@ -177,7 +177,7 @@ export default function Ledger({
         />
         {page?.rows.length ? (
           <div className={`table-scroll ${loading ? "list-loading" : ""}`}>
-            <table className="data-table">
+            <table className="data-table ledger-table">
               <thead>
                 <tr>
                   <th>DATE</th>
@@ -195,11 +195,22 @@ export default function Ledger({
                       <b>{r.label}</b>
                       <small>{r.detail}</small>
                     </td>
-                    <td className="number">{r.debit ? money(r.debit) : "—"}</td>
-                    <td className="number green">
+                    <td
+                      className="number"
+                      data-label={cash ? "Money out" : "Debit"}
+                    >
+                      {r.debit ? money(r.debit) : "—"}
+                    </td>
+                    <td
+                      className="number green"
+                      data-label={cash ? "Money in" : "Credit"}
+                    >
                       {r.credit ? money(r.credit) : "—"}
                     </td>
-                    <td className="number">
+                    <td
+                      className="number"
+                      data-label={cash ? "Running net cash" : "Running balance"}
+                    >
                       <b>{money(r.balance)}</b>
                     </td>
                   </tr>

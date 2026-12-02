@@ -26,6 +26,12 @@ export default function Customers({
         <input
           aria-label="Search customers"
           placeholder="Find a customer…"
+          inputMode="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />

@@ -186,6 +186,7 @@ export default function InvoiceForm({
     <form
       ref={formRef}
       className="form-body invoice-form"
+      data-dirty={editing && JSON.stringify(input) !== JSON.stringify(opened)}
       onKeyDown={onKeyDown}
       onSubmit={async (e) => {
         e.preventDefault();
@@ -356,6 +357,10 @@ export default function InvoiceForm({
       <div className="item-list">
         {input.items.map((item, i) => (
           <div className="item-row" key={i}>
+            <div className="mobile-item-heading">
+              <span className="entry-number">{i + 1}</span>
+              <b>Item {i + 1}</b>
+            </div>
             <label className="item-description">
               Description
               <input

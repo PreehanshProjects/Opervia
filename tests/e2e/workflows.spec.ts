@@ -462,6 +462,8 @@ test("filters narrow the list and report the real total", async ({
   await expect(rows).toHaveCount(3);
 
   // Customer filter.
+  if (testInfo.project.name === "mobile")
+    await page.getByRole("button", { name: /^Filters/ }).click();
   await page
     .getByLabel("Customer", { exact: true })
     .selectOption({ label: "Coastal Kitchen" });
@@ -497,6 +499,8 @@ test("expenses filter by category and report the filtered sum", async ({
   await expect(rows).toHaveCount(1);
 
   // A category with no records shows the filtered empty state.
+  if (testInfo.project.name === "mobile")
+    await page.getByRole("button", { name: /^Filters/ }).click();
   await page.getByLabel("Category").selectOption("Rent");
   await expect(
     page.getByRole("heading", { name: "No expenses match these filters" }),

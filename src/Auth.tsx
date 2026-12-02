@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, Check, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { supabase } from "./api";
 import { authRedirect } from "./lib/platform";
 import Brand from "./Brand";
@@ -19,6 +19,7 @@ export default function Auth({
   );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -144,6 +145,9 @@ export default function Auth({
                 <input
                   type="email"
                   autoComplete="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint={mode === "reset" ? "send" : "next"}
                   placeholder="you@business.com"
                   required
                   value={email}
@@ -152,24 +156,39 @@ export default function Auth({
               </label>
             )}
             {mode !== "reset" && (
-              <label>
-                Password
-                <input
-                  type="password"
-                  autoComplete={
-                    mode === "login" ? "current-password" : "new-password"
-                  }
-                  minLength={mode === "login" ? 1 : 12}
-                  placeholder={
-                    mode === "login"
-                      ? "Your password"
-                      : "At least 12 characters"
-                  }
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </label>
+              <div className="field">
+                <label htmlFor="auth-password">Password</label>
+                <div className="password-field">
+                  <input
+                    id="auth-password"
+                    type={showPassword ? "text" : "password"}
+                    enterKeyHint="go"
+                    autoComplete={
+                      mode === "login" ? "current-password" : "new-password"
+                    }
+                    minLength={mode === "login" ? 1 : 12}
+                    placeholder={
+                      mode === "login"
+                        ? "Your password"
+                        : "At least 12 characters"
+                    }
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={
+                      showPassword ? "Hide password" : "Show password"
+                    }
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword(!showPassword)}
+                  >
+                    {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+                  </button>
+                </div>
+              </div>
             )}
             {error && (
               <div role="alert" className="error">

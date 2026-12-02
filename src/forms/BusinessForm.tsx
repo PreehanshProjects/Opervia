@@ -152,6 +152,18 @@ export default function BusinessForm({
                 required={k === "name"}
                 maxLength={500}
                 type={k === "email" ? "email" : k === "phone" ? "tel" : "text"}
+                autoComplete={
+                  k === "phone"
+                    ? "section-business tel"
+                    : k === "email"
+                      ? "section-business email"
+                      : k === "address"
+                        ? "section-business street-address"
+                        : k === "name"
+                          ? "section-business organization"
+                          : "off"
+                }
+                autoCapitalize={k === "email" ? "none" : undefined}
                 value={form[k] ?? ""}
                 onChange={(e) => setForm({ ...form, [k]: e.target.value })}
               />
@@ -175,6 +187,7 @@ export default function BusinessForm({
               }
               <input
                 type="text"
+                inputMode={k === "accountNumber" ? "numeric" : undefined}
                 maxLength={k === "accountNumber" ? 100 : 200}
                 value={form[k] ?? ""}
                 onChange={(e) => setForm({ ...form, [k]: e.target.value })}

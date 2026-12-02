@@ -1011,3 +1011,61 @@ describe.sequential("deleting a customer", () => {
     await expect(del(plain)).rejects.toThrow(/permission denied/);
   });
 });
+
+describe.sequential("expense batch writes", () => {
+  const ids = [
+    "40000000-0000-4000-8000-000000000091",
+    "40000000-0000-4000-8000-000000000092",
+  ];
+  const batch = (secondAmount = 20.2, secondOwner = userA) =>
+    db.query(
+      `insert into public.expenses(id,owner_id,date,description,category,amount,note)
+     values ($1,$3,'2026-01-02','Batch one','Supplies',10.10,''),
+            ($2,$4,'2026-01-02','Batch two','Transport',$5,'')
+     on conflict (id) do update set amount=excluded.amount`,
+      [ids[0], ids[1], userA, secondOwner, secondAmount],
+    );
+  it("rolls back the whole batch when any amount is invalid", async () => {
+    await asUser(userA);
+    await expect(batch(-1)).rejects.toThrow();
+    expect(
+      (
+        await db.query(
+          "select id from public.expenses where id = any($1::uuid[])",
+          [ids],
+        )
+      ).rows,
+    ).toHaveLength(0);
+  });
+  it("rejects a foreign owner without saving the valid first row", async () => {
+    await asUser(userA);
+    await expect(batch(20.2, userB)).rejects.toThrow(/row-level security/);
+    expect(
+      (
+        await db.query(
+          "select id from public.expenses where id = any($1::uuid[])",
+          [ids],
+        )
+      ).rows,
+    ).toHaveLength(0);
+  });
+  it("retries the same IDs without duplicates or changed totals", async () => {
+    await asUser(userA);
+    await batch();
+    await batch();
+    const result = await db.query<{ count: number; sum: string }>(
+      "select count(*)::int as count, sum(amount)::text as sum from public.expenses where id = any($1::uuid[])",
+      [ids],
+    );
+    expect(result.rows[0]).toEqual({ count: 2, sum: "30.30" });
+    await asUser(userB);
+    expect(
+      (
+        await db.query(
+          "select id from public.expenses where id = any($1::uuid[])",
+          [ids],
+        )
+      ).rows,
+    ).toHaveLength(0);
+  });
+});

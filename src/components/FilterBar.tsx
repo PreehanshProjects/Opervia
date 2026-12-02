@@ -1,5 +1,5 @@
-import { Search, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { Search, SlidersHorizontal, X } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
 
 /**
  * The filter row above a list. Every control writes to the query that the
@@ -29,6 +29,8 @@ export default function FilterBar({
   /** Selects specific to the view: status, customer, category. */
   children?: ReactNode;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const controlsId = useId();
   return (
     <div className="filter-bar">
       <div className="search-box">
@@ -36,6 +38,12 @@ export default function FilterBar({
         <input
           aria-label={searchLabel}
           placeholder={searchLabel}
+          inputMode="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -50,26 +58,41 @@ export default function FilterBar({
           </button>
         )}
       </div>
-      {children}
-      <div className="filter-date">
-        <label htmlFor="filter-from">From</label>
-        <input
-          id="filter-from"
-          type="date"
-          value={from}
-          max={to || undefined}
-          onChange={(e) => setRange(e.target.value, to)}
-        />
-      </div>
-      <div className="filter-date">
-        <label htmlFor="filter-to">To</label>
-        <input
-          id="filter-to"
-          type="date"
-          value={to}
-          min={from || undefined}
-          onChange={(e) => setRange(from, e.target.value)}
-        />
+      <button
+        type="button"
+        className="btn secondary mobile-filter-toggle"
+        aria-expanded={expanded}
+        aria-controls={controlsId}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <SlidersHorizontal size={17} />
+        Filters{active > 0 && <span className="filter-count">{active}</span>}
+      </button>
+      <div
+        id={controlsId}
+        className={`filter-controls ${expanded ? "is-open" : ""}`}
+      >
+        {children}
+        <div className="filter-date">
+          <label htmlFor="filter-from">From</label>
+          <input
+            id="filter-from"
+            type="date"
+            value={from}
+            max={to || undefined}
+            onChange={(e) => setRange(e.target.value, to)}
+          />
+        </div>
+        <div className="filter-date">
+          <label htmlFor="filter-to">To</label>
+          <input
+            id="filter-to"
+            type="date"
+            value={to}
+            min={from || undefined}
+            onChange={(e) => setRange(from, e.target.value)}
+          />
+        </div>
       </div>
       {active > 0 && (
         <button type="button" className="text-button" onClick={onClear}>

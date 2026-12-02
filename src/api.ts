@@ -235,9 +235,16 @@ export async function voidInvoice(id: string) {
  * holds, so correcting a typo is allowed — the own_expenses policy is FOR ALL.
  */
 export async function saveExpense(expense: Expense) {
+  return saveExpenses([expense]);
+}
+/** One database statement saves the entire batch atomically. Stable IDs make retries safe. */
+export async function saveExpenses(expenses: Expense[]) {
+  if (!expenses.length || expenses.length > 50)
+    throw new Error("Save between 1 and 50 expenses at a time.");
+  const owner_id = await owner();
   const { error } = await supabase!
     .from("expenses")
-    .upsert({ ...expense, owner_id: await owner() });
+    .upsert(expenses.map((expense) => ({ ...expense, owner_id })));
   check(error);
 }
 export async function deleteExpense(id: string) {

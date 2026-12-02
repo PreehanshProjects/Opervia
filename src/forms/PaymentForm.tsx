@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import NumberField from "../components/NumberField";
-import { balance, dateLabel, money, today, type Invoice, type Payment } from "../domain";
+import {
+  balance,
+  dateLabel,
+  money,
+  today,
+  type Invoice,
+  type Payment,
+} from "../domain";
 
 export default function PaymentForm({
   invoice,
@@ -22,6 +29,7 @@ export default function PaymentForm({
     reference: "",
   });
   const amountRef = useRef<HTMLInputElement>(null);
+  const [dirty, setDirty] = useState(false);
   // The form is revealed by a toggle elsewhere; move focus to the field that matters.
   useEffect(() => {
     amountRef.current?.focus();
@@ -31,12 +39,18 @@ export default function PaymentForm({
     <form
       id="payment-form"
       className="payment-form"
+      data-dirty={dirty}
+      onChange={() => setDirty(true)}
       onSubmit={(e) => {
         e.preventDefault();
         void onSave(form);
       }}
     >
       <div className="form-grid three">
+        <p className="payment-context full">
+          Outstanding balance: <b>{money(balance(invoice, payments))}</b>. Enter
+          the amount received below.
+        </p>
         <label>
           Amount (MUR)
           <NumberField

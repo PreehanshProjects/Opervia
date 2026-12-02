@@ -38,6 +38,8 @@ Official setup references: [API keys](https://supabase.com/docs/guides/getting-s
 
 ## Everyday use
 
+- **Faster expense entry:** record up to 50 expenses in one batch, duplicate an entry, or reuse a previous expense. New entries inherit the last date and category. **Save & add more** keeps the sheet open for the next receipt. The batch saves in one database statement, and retrying uses the same IDs to avoid duplicates. Unfinished entries survive closing the sheet during the current workspace session; reload and sign-out clear them. No new database migration is required.
+- **Phone layouts:** readable 16px inputs, numeric keyboards, full-screen forms with reachable save actions, collapsible filters, and card layouts for invoices, expenses, and ledger entries. Unsaved customer and expense edits prompt before closing. Settings saves stay above the bottom navigation. The password field has a show/hide control.
 - **Invoices:** add customers, quantities with up to three decimals, units, prices, optional sections (e.g. Kitchen / Bar), notes, tax rate, and an optional deposit. Amounts use MUR and decimal rounding to cents. Tax defaults to zero; enter only a rate applicable to your business.
 - **Blank invoice:** print an empty sheet with your business details and fourteen rows for handwriting. It creates no invoice number and no ledger entry.
 - **Print / Save PDF:** opens your browser's print dialog. Select A4 and Save as PDF; disable browser headers/footers for a clean invoice. Long invoices continue across pages.
@@ -73,6 +75,8 @@ npm run test:e2e
 `npm test` checks decimal arithmetic and runs the actual SQL migration in PGlite (embedded PostgreSQL), testing two-account isolation, anonymous denial, unauthorized writes, server totals, deposit rollback, payment limits, idempotency, snapshot preservation, and void rules. PGlite tests use a small `auth.uid()` fixture; they do not substitute for testing Supabase Auth or concurrent sessions against the hosted project.
 
 Playwright checks desktop and mobile demo workflows: customer creation, fractional invoice with tax/deposit, settlement, customer ledger, the cash book reading of it, the printable customer statement, CSV download, blank sheet, printing CSS, search, expense recording, voiding, and demo exit. The blank sheet, a completed invoice and a statement are each rendered to a real A4 PDF and asserted to fit one page. Screenshots are written to `test-results/`.
+
+Mobile entry checks cover 320px, 390px, and 430px widths, dark mode, reduced motion, shortened viewports simulating keyboard space, expense batches and validation, unsaved-edit protection, and repeated opening-balance payments. Browser emulation does not substitute for checking a physical iOS or Android keyboard. Database tests also verify atomic batch rollback, ownership, and duplicate-free retries.
 
 ## Android app (Capacitor)
 

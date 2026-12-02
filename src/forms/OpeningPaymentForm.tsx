@@ -65,7 +65,10 @@ export default function OpeningPaymentForm({
           type="button"
           className="btn primary"
           aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => {
+            if (!open && !form.amount) setForm({ ...form, amount: owed });
+            setOpen((v) => !v);
+          }}
         >
           <Plus size={16} />
           {open ? "Close payment" : "Record payment"}

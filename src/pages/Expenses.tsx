@@ -104,7 +104,7 @@ export default function Expenses({
       </FilterBar>
       {rows.length ? (
         <div className={"table-scroll " + (loading ? "list-loading" : "")}>
-          <table className="data-table">
+          <table className="data-table expense-table">
             <thead>
               <tr>
                 <th>DATE</th>
