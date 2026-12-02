@@ -65,6 +65,7 @@ import BottomNav from "./components/BottomNav";
 import Overview from "./pages/Overview";
 import Invoices from "./pages/Invoices";
 import Ledger from "./pages/Ledger";
+import Transactions from "./pages/Transactions";
 import Customers from "./pages/Customers";
 import Expenses from "./pages/Expenses";
 import CustomerForm from "./forms/CustomerForm";
@@ -797,6 +798,29 @@ export default function App() {
     JSON.stringify([ledgerQuery, demo, dataVersion]),
     page === "Ledger",
   );
+  const transactionsQuery: LedgerQuery = {
+    mode: "cash",
+    search: debouncedSearch || undefined,
+    from: from || undefined,
+    to: to || undefined,
+    limit: LEDGER_PAGE,
+    offset: ledgerOffset,
+  };
+  const transactionScope = demo ? "demo" : session?.user.id;
+  const transactionsPage = useQuery(
+    async () => ({
+      scope: transactionScope,
+      page: demo
+        ? queryLedger(data, transactionsQuery)
+        : await api.listLedger(transactionsQuery),
+    }),
+    JSON.stringify([transactionsQuery, demo, session?.user.id, dataVersion]),
+    page === "Transactions",
+  );
+  const visibleTransactions =
+    transactionsPage.data?.scope === transactionScope
+      ? (transactionsPage.data?.page ?? null)
+      : null;
   const balanceQuery = useQuery(
     () =>
       demo
@@ -899,6 +923,8 @@ export default function App() {
                     Overview:
                       "A little less paperwork. A little more peace of mind.",
                     Invoices: "Create, collect, and keep everything in order.",
+                    Transactions:
+                      "Every payment received and expense, together in date order.",
                     Ledger:
                       ledgerMode === "cash"
                         ? "Every payment in and every expense out, in one line."
@@ -942,30 +968,48 @@ export default function App() {
                   <Plus size={18} />
                   Add expense
                 </button>
-              ) : page === "Ledger" ? (
+              ) : page === "Ledger" || page === "Transactions" ? (
                 <button
                   className="btn secondary"
+                  disabled={
+                    page === "Transactions" &&
+                    (transactionsPage.loading ||
+                      !!transactionsPage.error ||
+                      !visibleTransactions)
+                  }
                   onClick={() =>
                     void (async () => {
                       const rows = await allMatching((limit, offset) => {
-                        const q = { ...ledgerQuery, limit, offset };
+                        const q = {
+                          ...(page === "Transactions"
+                            ? transactionsQuery
+                            : ledgerQuery),
+                          limit,
+                          offset,
+                        };
                         return demo
                           ? Promise.resolve(queryLedger(data, q))
                           : api.listLedger(q);
                       });
                       await exportCsv(
-                        ledgerMode === "cash"
-                          ? "opervia-cash-book.csv"
-                          : "opervia-ledger.csv",
+                        page === "Transactions"
+                          ? "opervia-transactions.csv"
+                          : ledgerMode === "cash"
+                            ? "opervia-cash-book.csv"
+                            : "opervia-ledger.csv",
                         [
                           [
                             "Date",
                             "Reference",
                             "Details",
                             "Type",
-                            "Debit MUR",
-                            "Credit MUR",
-                            ledgerMode === "cash"
+                            page === "Transactions"
+                              ? "Expense MUR"
+                              : "Debit MUR",
+                            page === "Transactions"
+                              ? "Income MUR"
+                              : "Credit MUR",
+                            page === "Transactions" || ledgerMode === "cash"
                               ? "Net cash MUR"
                               : "Balance MUR",
                           ],
@@ -980,7 +1024,7 @@ export default function App() {
                           ]),
                         ],
                       );
-                    })()
+                    })().catch((e) => setError(errorText(e)))
                   }
                 >
                   <Download size={16} />
@@ -1102,6 +1146,30 @@ export default function App() {
                         await sync();
                       }
                     }, "Payment recorded"));
+                  }}
+                />
+              )}
+              {page === "Transactions" && (
+                <Transactions
+                  page={visibleTransactions}
+                  loading={transactionsPage.loading}
+                  error={transactionsPage.error}
+                  onRetry={transactionsPage.reload}
+                  limit={LEDGER_PAGE}
+                  offset={ledgerOffset}
+                  setOffset={setLedgerOffset}
+                  search={search}
+                  setSearch={setSearch}
+                  from={from}
+                  to={to}
+                  setRange={(f, t) => {
+                    setFrom(f);
+                    setTo(t);
+                  }}
+                  onAddExpense={() => setModal("expense")}
+                  onCustomerLedger={() => {
+                    setLedgerMode("account");
+                    go("Ledger");
                   }}
                 />
               )}

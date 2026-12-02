@@ -48,12 +48,18 @@ export function useQuery<T>(
     if (!enabled) return;
     const mine = ++generation.current;
     setLoading(true);
+    setError("");
     runRef
       .current()
       .then((next) => {
         if (mine === generation.current) setData(next);
       })
-      .catch(() => {})
+      .catch((e: unknown) => {
+        if (mine === generation.current)
+          setError(
+            e instanceof Error ? e.message : "Could not load this view.",
+          );
+      })
       .finally(() => {
         if (mine === generation.current) setLoading(false);
       });

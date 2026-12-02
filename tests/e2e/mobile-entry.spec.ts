@@ -8,6 +8,16 @@ async function nav(page: Page, name: string) {
   if (name === "Settings")
     return page.getByRole("button", { name, exact: true }).click();
   const mobile = (page.viewportSize()?.width ?? 1280) <= 760;
+  if (mobile && name === "Ledger") {
+    await page
+      .locator(".bottom-nav")
+      .getByRole("button", { name: "Transactions" })
+      .click();
+    await page
+      .getByRole("button", { name: "Customer ledger", exact: true })
+      .click();
+    return;
+  }
   await page
     .locator(mobile ? ".bottom-nav" : ".sidebar nav")
     .getByRole("button", { name: new RegExp(`^${name}`) })
@@ -181,6 +191,10 @@ test("all mobile entry screens fit small phones with readable controls and reach
       path: `test-results/mobile-${width}-invoice-entry.png`,
     });
     await dialog.getByRole("button", { name: "Close dialog" }).click();
+    await nav(page, "Transactions");
+    await check("transactions screen");
+    await page.getByRole("button", { name: /^Filters/ }).click();
+    await check("transactions filters");
     await nav(page, "Ledger");
     await page.getByRole("button", { name: /^Filters/ }).click();
     await check("ledger filters");

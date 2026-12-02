@@ -17,7 +17,8 @@ export default function BottomNav({
   return (
     <nav className="bottom-nav" aria-label="Sections">
       {mobileNav.map((n) => {
-        const active = page === n.name;
+        const active =
+          page === n.name || (page === "Ledger" && n.name === "Transactions");
         return (
           <button
             key={n.name}
@@ -34,7 +35,13 @@ export default function BottomNav({
                 </span>
               )}
             </span>
-            {n.name}
+            <span
+              className={
+                n.name === "Transactions" ? "transactions-nav-label" : undefined
+              }
+            >
+              {n.name}
+            </span>
           </button>
         );
       })}

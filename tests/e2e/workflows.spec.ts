@@ -24,6 +24,16 @@ test("customer, fractional invoice, settlement, ledger and print workflow", asyn
   // Mobile navigates from the bottom bar; Settings lives in the topbar there.
   const nav = async (name: string) => {
     if (testInfo.project.name === "mobile") {
+      if (name === "Ledger") {
+        await page
+          .locator(".bottom-nav")
+          .getByRole("button", { name: "Transactions" })
+          .click();
+        await page
+          .getByRole("button", { name: "Customer ledger", exact: true })
+          .click();
+        return;
+      }
       if (name === "Settings") {
         await page.getByRole("button", { name: "Settings" }).click();
         return;

@@ -4121,3 +4121,214 @@ nav button.active svg {
     padding-top: 10px;
   }
 }
+
+/* All money movements share one date-ordered record, on desktop and phones. */
+.transactions-shortcut {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+  margin: -8px 0 28px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--tint);
+  text-align: left;
+}
+.transactions-shortcut b {
+  display: block;
+  font-size: 14px;
+}
+.transactions-shortcut small {
+  display: block;
+  margin-top: 5px;
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.transactions-shortcut svg {
+  flex-shrink: 0;
+}
+.transactions-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+.transactions-actions > p {
+  max-width: 560px;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.transactions-actions .button-row {
+  flex-shrink: 0;
+}
+.transaction-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.transactions-currency {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+.transactions-explanation {
+  padding: 14px 24px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  border-bottom: 1px solid var(--border-soft);
+}
+.transactions-updating {
+  padding: 8px 24px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.transaction-error {
+  margin: 20px;
+}
+.transaction-error .btn {
+  margin-top: 10px;
+}
+.transaction-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.transaction-kind.income,
+.transaction-income {
+  color: var(--status-paid);
+}
+.transaction-kind.expense,
+.transaction-expense {
+  color: var(--status-overdue);
+}
+.transactions-table td:nth-child(3) {
+  min-width: 180px;
+  max-width: 380px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.transactions-table td small {
+  line-height: 1.6;
+}
+@media screen and (max-width: 1000px) {
+  .transactions-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+}
+@media screen and (max-width: 760px) {
+  .bottom-nav button {
+    min-width: 0;
+  }
+  .transactions-actions .button-row {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .transactions-actions .btn {
+    flex: 1;
+    font-size: 13px;
+    padding-inline: 10px;
+  }
+  .transaction-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .transaction-stats .stat-card:last-child {
+    grid-column: 1 / -1;
+  }
+  .transaction-stats .stat-card > strong {
+    overflow-wrap: anywhere;
+    font-size: 22px;
+  }
+  .transactions-explanation {
+    padding: 12px 16px;
+  }
+  .transactions-table {
+    width: 100%;
+    min-width: 0;
+    white-space: normal;
+  }
+  .transactions-table thead {
+    display: none;
+  }
+  .transactions-table tbody {
+    display: block;
+  }
+  .transactions-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "date type" "detail detail" "income expense" "balance balance";
+    gap: 14px 12px;
+    padding: 18px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .transactions-table tbody tr td {
+    display: block;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .transactions-table td:nth-child(1) {
+    grid-area: date;
+    color: var(--ink-muted);
+    font-size: 12px;
+  }
+  .transactions-table td:nth-child(2) {
+    grid-area: type;
+    text-align: right;
+  }
+  .transactions-table td:nth-child(3) {
+    grid-area: detail;
+    font-size: 14px;
+  }
+  .transactions-table td:nth-child(3) small {
+    font-size: 13px;
+  }
+  .transactions-table td:nth-child(4) {
+    grid-area: income;
+    text-align: left;
+  }
+  .transactions-table td:nth-child(5) {
+    grid-area: expense;
+    text-align: right;
+  }
+  .transactions-table tbody tr td:last-child {
+    grid-area: balance;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    border-top: 1px solid var(--border-soft);
+    padding-top: 12px;
+  }
+  .transactions-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ink-muted);
+    font-size: 11px;
+    font-weight: 400;
+    margin-bottom: 5px;
+  }
+  .transactions-table td:last-child b {
+    min-width: 0;
+  }
+  .transactions-shortcut {
+    margin: 0 0 20px;
+  }
+}
+@media screen and (max-width: 380px) {
+  .transactions-nav-label {
+    font-size: 9px;
+  }
+}
+@media screen and (max-width: 760px) {
+  .transactions-table tbody tr td:not(:last-child) {
+    border-right: 0;
+  }
+}

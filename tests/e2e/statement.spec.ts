@@ -12,8 +12,14 @@ test("a customer statement prints their whole account", async ({
       ? page.locator(".bottom-nav")
       : page.locator(".sidebar nav")
   )
-    .getByRole("button", { name: /^Ledger/ })
+    .getByRole("button", {
+      name: testInfo.project.name === "mobile" ? /^Transactions/ : /^Ledger/,
+    })
     .click();
+  if (testInfo.project.name === "mobile")
+    await page
+      .getByRole("button", { name: "Customer ledger", exact: true })
+      .click();
   // There is no such document as a statement for "all customers", so the
   // action is not offered until an account is picked.
   await expect(

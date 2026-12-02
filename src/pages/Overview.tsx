@@ -82,6 +82,17 @@ export default function Overview({
           icon={<Wallet size={19} />}
         />
       </section>
+      <button
+        type="button"
+        className="transactions-shortcut"
+        onClick={() => go("Transactions")}
+      >
+        <span>
+          <b>Income & expenses, together</b>
+          <small>See every payment received and expense, line by line.</small>
+        </span>
+        <ArrowRight size={20} />
+      </button>
       <section className="overview-grid">
         <div className="panel">
           <div className="panel-heading">
