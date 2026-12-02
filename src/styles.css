@@ -988,10 +988,10 @@ nav button.active svg {
   max-width: 340px;
   margin-bottom: 23px;
 }
-/* Two readings of the same book: what customers owe, and where the money went.
-   Sits above the summary because it changes what that figure means. */
-.ledger-modes {
-  margin-bottom: 14px;
+.ledger-hint {
+  margin: -8px 0 18px;
+  font-size: 13px;
+  color: var(--ink-muted);
 }
 .ledger-summary {
   display: flex;
@@ -4213,6 +4213,163 @@ nav button.active svg {
 .transactions-table td small {
   line-height: 1.6;
 }
+.transaction-open {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+}
+.transactions-table tbody tr {
+  cursor: pointer;
+}
+.transactions-explanation summary {
+  cursor: pointer;
+  min-height: 28px;
+  align-content: center;
+}
+.transactions-explanation p {
+  padding-block: 8px;
+  line-height: 1.6;
+}
+.optional-fields {
+  margin-block: 16px;
+  border-top: 1px solid var(--border);
+}
+.optional-fields > summary {
+  cursor: pointer;
+  padding-block: 14px;
+  min-height: 48px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.optional-fields > summary span {
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 400;
+  margin-left: 8px;
+}
+.optional-fields[open] > summary {
+  margin-bottom: 6px;
+}
+.item-row .optional-fields {
+  margin: 0;
+  border: 0;
+  align-self: end;
+}
+.item-row .optional-fields > summary {
+  font-size: 12px;
+}
+.item-row .optional-fields > summary span {
+  display: none;
+}
+.draft-status {
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-block: 12px;
+  line-height: 1.6;
+}
+.draft-discard {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block: 12px;
+}
+.draft-discard p {
+  flex-basis: 100%;
+}
+.receive-picker > label {
+  margin-bottom: 16px;
+}
+.receive-search > span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.receive-invoices {
+  border-block: 1px solid var(--border);
+  margin-top: 20px;
+}
+.receive-invoice {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 0;
+  border: 0;
+  border-bottom: 1px solid var(--border-soft);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.receive-invoice > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.receive-invoice > span:nth-child(2) {
+  text-align: right;
+}
+.receive-invoice b,
+.receive-invoice small {
+  display: block;
+}
+.receive-invoice small {
+  color: var(--ink-muted);
+  font-size: 12px;
+  margin-top: 5px;
+}
+.receive-invoice svg {
+  flex-shrink: 0;
+  color: var(--ink-muted);
+}
+.receive-invoice:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.receive-invoice:not(:disabled):hover {
+  background: var(--surface-sunken);
+}
+.receive-context {
+  padding: 24px 28px 0;
+}
+.receive-context h3 {
+  font-size: 22px;
+  margin: 8px 0 4px;
+}
+.receive-context p {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.receive-detail .payment-form {
+  border: 0;
+  background: transparent;
+  margin: 0;
+}
+.receive-detail .payment-form > .btn {
+  width: 100%;
+  margin-top: 16px;
+  min-height: 48px;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+}
+.received-amount {
+  font-size: 28px;
+  color: var(--status-paid);
+  margin-block: 12px;
+}
+.overview-money-actions {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+}
 @media screen and (max-width: 1000px) {
   .transactions-actions {
     flex-direction: column;
@@ -4330,5 +4487,1376 @@ nav button.active svg {
 @media screen and (max-width: 760px) {
   .transactions-table tbody tr td:not(:last-child) {
     border-right: 0;
+  }
+}
+
+/* Keep the working records within the first phone screen. */
+@media screen and (max-width: 760px) {
+  .page-heading > div > .eyebrow {
+    display: none;
+  }
+  .page-heading p {
+    margin-top: 4px;
+  }
+  .page-transactions .page-heading {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .page-transactions .page-heading p {
+    display: none;
+  }
+  .page-transactions .heading-actions {
+    width: auto;
+    flex-shrink: 0;
+  }
+  .page-transactions .heading-actions .btn {
+    font-size: 12px;
+    padding-inline: 10px;
+  }
+  .transactions-actions {
+    gap: 4px;
+    margin-bottom: 12px;
+  }
+  .transactions-actions .button-row {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .transactions-actions .btn {
+    min-height: 48px;
+    white-space: nowrap;
+  }
+  .transactions-actions > .text-button {
+    align-self: flex-end;
+    min-height: 44px;
+    font-size: 12px;
+  }
+  .transaction-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+  .transaction-stats .stat-card {
+    padding: 14px 10px;
+    border: 0;
+    border-right: 1px solid var(--border);
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .transaction-stats .stat-card:last-child {
+    grid-column: auto;
+    border: 0;
+  }
+  .transaction-stats .stat-card > div {
+    font-size: 10px;
+    line-height: 1.4;
+    min-height: 28px;
+  }
+  /* Three columns of about 90px at 360px wide. Larger amounts may break after
+     "Rs" rather than spill into the next cell. */
+  .transaction-stats .stat-card > strong {
+    font-size: clamp(12px, 3.6vw, 19px);
+    white-space: normal;
+    margin-top: 6px;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.4px;
+  }
+  .transaction-stats .stat-card i,
+  .transaction-stats .stat-card p {
+    display: none;
+  }
+  .transactions-panel .panel-heading {
+    padding: 16px;
+  }
+  .transactions-currency {
+    font-size: 0;
+  }
+  .transactions-currency::after {
+    content: "MUR";
+    font-size: 11px;
+  }
+  .transactions-explanation {
+    padding: 0 16px;
+  }
+  .transactions-explanation summary {
+    min-height: 44px;
+  }
+  .transactions-table tr {
+    gap: 8px 12px;
+    padding-block: 14px;
+  }
+  .transactions-table tbody tr td:last-child {
+    padding-top: 8px;
+  }
+  .transaction-open {
+    min-height: 44px;
+  }
+  .page-overview .stat-card {
+    padding: 14px;
+  }
+  .page-overview .stat-card > strong {
+    margin-top: 10px;
+    font-size: 23px;
+  }
+  .page-overview .stat-card p {
+    font-size: 10px;
+    margin-top: 6px;
+  }
+  .overview-money-actions .btn {
+    flex: 1;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .ledger-summary {
+    padding: 18px;
+    gap: 16px;
+  }
+  .ledger-summary h2 {
+    font-size: 28px;
+    margin-block: 6px;
+  }
+  .ledger-figures {
+    margin-top: 14px;
+  }
+  .ledger-summary .ledger-scope {
+    gap: 10px;
+  }
+  .optional-fields > summary {
+    font-size: 14px;
+  }
+  .item-row .optional-fields > summary {
+    padding: 8px 0;
+    min-height: 44px;
+  }
+  .item-row .optional-fields > summary span {
+    display: inline;
+  }
+  .receive-context {
+    padding: 20px 20px 0;
+  }
+  .receive-picker {
+    padding-bottom: 24px !important;
+  }
+  .receive-invoice {
+    gap: 10px;
+  }
+  .receive-invoice b {
+    font-size: 14px;
+  }
+  .receive-invoice small {
+    font-size: 11px;
+  }
+  .receive-detail .payment-form {
+    padding: 20px;
+  }
+  .receive-detail .payment-form .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .receive-detail .payment-form .form-grid > label:first-of-type,
+  .receive-detail .payment-form .form-grid > label:last-of-type {
+    grid-column: 1 / -1;
+  }
+  .receive-detail .payment-form .form-grid > label:first-of-type input {
+    font-size: 26px;
+    min-height: 58px;
+    font-weight: 600;
+  }
+}
+
+/* ===================================================================
+   Phones, reconsidered.
+   One place for the phone layout, last in the file so it settles what the
+   earlier responsive blocks left. The aim is the paper book's density: a
+   screen of real records, not a screen of chrome. Rows are two lines, the
+   whole row is the tap target, and each action appears once.
+   =================================================================== */
+
+/* Desktop never shows the phone-only pieces. */
+.overview-quick,
+.demo-short,
+.back-link,
+.topbar-business {
+  display: none;
+}
+
+/* Billed before, at every size: lines billed before come back in one tap. */
+.billed-before {
+  margin: 4px 0 14px;
+  min-width: 0;
+}
+.billed-before > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+.billed-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.billed-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 6px 12px 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 13px;
+  text-align: left;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.billed-chip b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--ink);
+}
+.billed-chip small {
+  flex-shrink: 0;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.billed-chip svg {
+  flex-shrink: 0;
+  color: var(--ink-soft);
+}
+.billed-chip:hover {
+  background: var(--tint);
+  border-color: var(--border-strong);
+}
+.billed-chip:active {
+  transform: scale(0.97);
+}
+.billed-chip:disabled {
+  opacity: 0.5;
+}
+
+@media screen and (max-width: 760px) {
+  /* --- Shell --------------------------------------------------------- */
+
+  /* The bar stays put and says where you are. Above the fold it carries the
+     trading name; once the heading scrolls away, the page name takes over. */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    height: 52px;
+    padding: 0 6px 0 14px;
+    /* Nearly opaque: a strong blur over green buttons reads as a smudge. */
+    background: color-mix(in srgb, var(--surface) 96%, transparent);
+    backdrop-filter: blur(12px);
+  }
+  .topbar > div:first-child {
+    position: relative;
+    min-width: 0;
+    flex: 1;
+  }
+  .topbar-mark {
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+  }
+  .crumb-root,
+  .user-avatar {
+    display: none;
+  }
+  .breadcrumb,
+  .topbar-business {
+    font-family: Manrope, sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition:
+      opacity 0.2s,
+      transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .breadcrumb {
+    position: absolute;
+    left: 36px;
+    right: 0;
+    display: block;
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  .breadcrumb b {
+    font-weight: 700;
+  }
+  .topbar-business {
+    display: block;
+    min-width: 0;
+  }
+  .topbar.is-scrolled .breadcrumb {
+    opacity: 1;
+    transform: none;
+  }
+  .topbar.is-scrolled .topbar-business {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  .topbar-right {
+    gap: 0 !important;
+  }
+  .topbar-right > .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .demo-banner {
+    min-height: 40px;
+    padding: 0 6px 0 16px;
+    font-size: 12px;
+  }
+  .demo-long {
+    display: none;
+  }
+  .demo-short {
+    display: inline;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .demo-banner > button {
+    min-height: 40px;
+    padding-inline: 10px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .content {
+    padding-top: 16px;
+    padding-left: 16px;
+    padding-right: 16px;
+    padding-bottom: calc(150px + env(safe-area-inset-bottom));
+  }
+
+  /* Title and its one action on a single line; the tagline stays on desktop. */
+  .page-heading,
+  .page-transactions .page-heading {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .page-heading > div:first-child {
+    min-width: 0;
+  }
+  .page-heading h1 {
+    font-size: 24px;
+    letter-spacing: -0.8px;
+    line-height: 1.15;
+  }
+  .page-heading p {
+    display: none;
+  }
+  .heading-actions,
+  .page-transactions .heading-actions {
+    width: auto;
+    flex-shrink: 0;
+    gap: 8px;
+    padding: 0;
+  }
+  .heading-actions .btn,
+  .page-transactions .heading-actions .btn {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding-inline: 14px;
+    font-size: 13px;
+  }
+  /* Secondary heading actions become icons; their names stay for assistive
+     tech. */
+  .heading-actions .btn.secondary {
+    width: 44px;
+    padding: 0;
+  }
+  .heading-actions .btn.secondary .btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .page-overview .heading-actions {
+    display: none;
+  }
+  .back-link {
+    display: inline-flex;
+    min-height: 32px;
+    margin: -4px 0 2px -2px;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--ink-muted);
+  }
+
+  .panel-heading {
+    padding: 14px 16px;
+  }
+  .panel-heading h2 {
+    font-size: 15px;
+  }
+  .list-toolbar,
+  .filter-bar {
+    padding: 10px 12px;
+  }
+  .tabs {
+    flex-wrap: nowrap;
+    margin: -2px -12px;
+    padding: 2px 12px;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .tabs button {
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+
+  /* --- Overview ------------------------------------------------------ */
+
+  /* One balance to read, three figures to glance at. */
+  .page-overview .stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    margin-bottom: 12px;
+  }
+  .page-overview .stat-card {
+    box-shadow: none;
+  }
+  .page-overview .stat-card.featured {
+    grid-column: 1 / -1;
+    margin-bottom: 10px;
+    padding: 16px;
+  }
+  .page-overview .stat-card.featured > strong {
+    margin-top: 6px;
+    font-size: 30px;
+    letter-spacing: -1px;
+  }
+  .page-overview .stat-card.featured p {
+    margin-top: 4px;
+    font-size: 12px;
+  }
+  .page-overview .stat-card:not(.featured) {
+    padding: 12px 10px;
+    border-radius: 0;
+    border-right-width: 0;
+  }
+  .page-overview .stat-card:nth-child(2) {
+    border-radius: 12px 0 0 12px;
+  }
+  .page-overview .stat-card:nth-child(4) {
+    border-radius: 0 12px 12px 0;
+    border-right-width: 1px;
+  }
+  .page-overview .stat-card:not(.featured) i,
+  .page-overview .stat-card:not(.featured) p {
+    display: none;
+  }
+  .page-overview .stat-card:not(.featured) > div {
+    min-height: 30px;
+    align-items: flex-start;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .page-overview .stat-card:not(.featured) > strong {
+    margin-top: 4px;
+    font-size: clamp(13px, 3.9vw, 17px);
+    letter-spacing: -0.3px;
+    white-space: normal;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .overview-quick {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .overview-quick button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 72px;
+    padding: 10px 4px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: center;
+    transition:
+      transform 0.12s cubic-bezier(0.22, 1, 0.36, 1),
+      background 0.15s;
+  }
+  .overview-quick button svg {
+    color: var(--ink-soft);
+  }
+  .overview-quick button.primary {
+    background: var(--brand);
+    border-color: var(--brand);
+    color: var(--on-brand);
+  }
+  .overview-quick button.primary svg {
+    color: var(--on-brand);
+  }
+  .overview-quick button:active {
+    transform: scale(0.96);
+  }
+  .page-overview .overview-money-actions,
+  .page-overview .transactions-shortcut,
+  .quick-panel {
+    display: none;
+  }
+  .page-overview .panel-heading p {
+    display: none;
+  }
+  .overview-grid {
+    gap: 12px;
+  }
+  /* The follow-up nudge sits above the list, and only when there is one. */
+  .right-stack {
+    order: -1;
+  }
+  .collect-card.is-clear {
+    display: none;
+  }
+  .collect-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 12px;
+    padding: 12px 16px 4px;
+    background: var(--status-overdue-bg);
+    border-color: transparent;
+  }
+  .collect-icon,
+  .collect-card .eyebrow,
+  .collect-card p {
+    display: none;
+  }
+  .collect-card h2 {
+    font-size: 15px;
+    color: var(--ink);
+  }
+  .collect-card strong {
+    grid-row: 1;
+    grid-column: 2;
+    margin: 0;
+    font-size: 17px;
+    font-variant-numeric: tabular-nums;
+    color: var(--status-overdue);
+  }
+  .collect-card > button {
+    grid-column: 1 / -1;
+    min-height: 40px;
+    margin-top: 6px;
+    padding: 0;
+    border-top-color: color-mix(
+      in srgb,
+      var(--status-overdue) 22%,
+      transparent
+    );
+    font-size: 13px;
+  }
+  .bottom-note {
+    margin-top: 16px;
+    font-size: 11px;
+  }
+
+  /* --- Lists: two lines a record, the whole row taps through --------- */
+
+  .data-table td,
+  .data-table th {
+    border-right: 0 !important;
+  }
+  .invoice-list-table tr,
+  .expense-table tr,
+  .transactions-table tr,
+  .ledger-table tr {
+    position: relative;
+    grid-template-areas: none !important;
+    gap: 3px 10px !important;
+    align-items: baseline;
+    padding: 12px 16px !important;
+  }
+  .invoice-list-table tbody tr td,
+  .expense-table tbody tr td,
+  .transactions-table tbody tr td,
+  .ledger-table tbody tr td {
+    grid-area: auto !important;
+    border-top: 0 !important;
+    padding: 0 !important;
+    font-size: 13px;
+  }
+  .invoice-list-table tbody tr:hover,
+  .expense-table tbody tr:hover,
+  .transactions-table tbody tr:hover {
+    background: var(--surface-sunken);
+  }
+  .invoice-list-table tbody tr:active,
+  .expense-table tbody tr:active,
+  .transactions-table tbody tr:active {
+    background: var(--tint);
+  }
+  /* The row's own chevron button stretches over the row: one target, and the
+     chevron still shows where it goes. */
+  .invoice-list-table tr,
+  .expense-table tr {
+    grid-template-columns: auto minmax(0, 1fr) auto !important;
+    padding-right: 36px !important;
+  }
+  .invoice-list-table tbody tr td:last-child,
+  .expense-table tbody tr td:last-child {
+    position: static !important;
+  }
+  .invoice-list-table td:last-child .icon-button,
+  .expense-table td:last-child .icon-button {
+    position: absolute;
+    inset: 0;
+    width: 100% !important;
+    height: 100%;
+    justify-content: flex-end;
+    padding-right: 8px;
+    border-radius: 0;
+    background: transparent;
+    color: var(--ink-soft);
+  }
+  .invoice-list-table td:last-child .icon-button:focus-visible,
+  .expense-table td:last-child .icon-button:focus-visible {
+    outline-offset: -3px;
+  }
+
+  /* Invoice: customer and amount, then number, date and status. */
+  .invoice-list-table tbody tr td:first-child {
+    display: contents !important;
+  }
+  .invoice-list-table td:first-child small {
+    grid-row: 1;
+    grid-column: 1 / 3;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap !important;
+    font-size: 15px !important;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .invoice-list-table td:first-child .table-link {
+    grid-row: 2;
+    grid-column: 1;
+    min-height: 0 !important;
+    font-size: 13px !important;
+    font-weight: 500;
+    color: var(--ink-muted);
+  }
+  .invoice-list-table tbody tr td:nth-child(2) {
+    grid-row: 2 !important;
+    grid-column: 2 !important;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap !important;
+    color: var(--ink-muted);
+  }
+  .invoice-list-table td:nth-child(2)::before {
+    content: "· ";
+  }
+  .invoice-list-table tbody tr td:nth-child(2) {
+    margin-left: -4px;
+  }
+  .invoice-list-table tbody tr td:nth-child(3) {
+    grid-row: 1 !important;
+    grid-column: 3 !important;
+    text-align: right;
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .invoice-list-table tbody tr td:nth-child(4) {
+    display: none !important;
+  }
+  .invoice-list-table tbody tr td:nth-child(4).part-paid {
+    display: block !important;
+    grid-row: 3 !important;
+    grid-column: 1 / -1 !important;
+    text-align: right;
+    font-size: 12px;
+    color: var(--status-partial);
+  }
+  .invoice-list-table td:nth-child(4)::before {
+    content: none;
+  }
+  .invoice-list-table td:nth-child(4).part-paid::after {
+    content: " still due";
+  }
+  .invoice-list-table tbody tr td:nth-child(5) {
+    grid-row: 2 !important;
+    grid-column: 3 !important;
+    justify-self: end;
+  }
+  .invoice-list-table .badge {
+    font-size: 11px;
+  }
+
+  /* Expense: description and amount, then date and category. */
+  .expense-table tbody tr td:nth-child(2) {
+    grid-row: 1 !important;
+    grid-column: 1 / 3 !important;
+    min-width: 0;
+  }
+  .expense-table .table-link {
+    display: block;
+    min-height: 0 !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap !important;
+    font-size: 15px !important;
+    font-weight: 600;
+  }
+  .expense-table .row-note {
+    display: none;
+  }
+  .expense-table tbody tr td:nth-child(4) {
+    grid-row: 1 !important;
+    grid-column: 3 !important;
+    text-align: right;
+    font-size: 15px !important;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .expense-table tbody tr td:nth-child(1) {
+    grid-row: 2 !important;
+    grid-column: 1 !important;
+    color: var(--ink-muted);
+  }
+  .expense-table tbody tr td:nth-child(3) {
+    grid-row: 2 !important;
+    grid-column: 2 / -1 !important;
+    min-width: 0;
+  }
+  .expense-table td:nth-child(3) .badge {
+    padding: 0;
+    background: none;
+    font-size: 13px;
+    color: var(--ink-muted);
+  }
+
+  /* Transactions and ledger: what and how much, then when and the running
+     figure. */
+  .transactions-table tr,
+  .ledger-table tr {
+    grid-template-columns: auto auto minmax(0, 1fr) auto !important;
+  }
+  .transactions-table td[data-label]::before,
+  .ledger-table td[data-label]::before {
+    content: none !important;
+  }
+  .transactions-table tbody tr td.is-empty,
+  .ledger-table tbody tr td.is-empty {
+    display: none !important;
+  }
+  .transactions-table tbody tr td:nth-child(3),
+  .ledger-table tbody tr td:nth-child(2) {
+    grid-row: 1 !important;
+    grid-column: 1 / 4 !important;
+    min-width: 0;
+  }
+  .transaction-open {
+    display: flex !important;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    min-height: 0 !important;
+    text-align: left;
+    white-space: nowrap;
+  }
+  /* The open button covers the row it names. */
+  .transaction-open::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .transaction-open b,
+  .ledger-table td:nth-child(2) b {
+    flex-shrink: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .transaction-open small,
+  .ledger-table td:nth-child(2) small {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap !important;
+    font-size: 13px !important;
+    color: var(--ink-muted);
+  }
+  .ledger-table tbody tr td:nth-child(2) {
+    display: flex !important;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .transactions-table tbody tr td:nth-child(4),
+  .transactions-table tbody tr td:nth-child(5),
+  .ledger-table tbody tr td:nth-child(3),
+  .ledger-table tbody tr td:nth-child(4) {
+    grid-row: 1 !important;
+    grid-column: 4 !important;
+    text-align: right !important;
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .transactions-table tbody tr td:nth-child(1),
+  .ledger-table tbody tr td:nth-child(1) {
+    grid-row: 2 !important;
+    grid-column: 1 !important;
+    font-size: 13px !important;
+    color: var(--ink-muted);
+  }
+  .transactions-table tbody tr td:nth-child(2) {
+    grid-row: 2 !important;
+    grid-column: 2 !important;
+    text-align: left !important;
+  }
+  .transaction-kind {
+    font-size: 12px;
+  }
+  .transaction-kind svg {
+    width: 13px;
+  }
+  .transactions-table tbody tr td:last-child,
+  .ledger-table tbody tr td:last-child {
+    display: block !important;
+    grid-row: 2 !important;
+    grid-column: 4 !important;
+    border-top: 0 !important;
+    padding-top: 0 !important;
+    text-align: right;
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+  .transactions-table td:last-child b,
+  .ledger-table td:last-child b {
+    font-weight: 500;
+  }
+  .transactions-table tbody tr td:last-child::before {
+    content: "Net " !important;
+    display: inline !important;
+    margin: 0 !important;
+  }
+  .ledger-table tbody tr td:last-child::before {
+    content: "Bal " !important;
+    display: inline !important;
+    margin: 0 !important;
+  }
+
+  /* --- Customers: a list, not a wall of cards ------------------------- */
+  .search-box.standalone {
+    width: 100%;
+    margin-bottom: 12px;
+  }
+  .customer-grid {
+    gap: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .customer-card {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 12px;
+    padding: 12px 16px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+  }
+  .customer-card:last-child {
+    border-bottom: 0;
+  }
+  .customer-card:hover {
+    box-shadow: none;
+    background: var(--surface-sunken);
+  }
+  .customer-card:active {
+    background: var(--tint);
+  }
+  .customer-top {
+    display: contents;
+  }
+  .customer-top > svg {
+    display: none;
+  }
+  .customer-avatar {
+    grid-row: 1 / span 2;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    font-size: 13px;
+  }
+  .customer-card h3,
+  .customer-card p {
+    grid-column: 2;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .customer-card h3 {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .customer-card p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--ink-muted);
+  }
+  .customer-card > div:not(.customer-top) {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: 15px;
+  }
+  .customer-card > div:not(.customer-top) span {
+    font-size: 11px;
+  }
+  .customer-card > div:not(.customer-top) b {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .customer-card .card-note {
+    grid-column: 2 / -1;
+    margin-top: 4px;
+    font-size: 12px;
+  }
+
+  /* --- Customer balances ---------------------------------------------- */
+  .ledger-summary {
+    padding: 16px;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .ledger-summary h2 {
+    font-size: 26px;
+  }
+  .ledger-figures {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: start;
+    gap: 4px 20px;
+    margin-top: 10px;
+  }
+  .ledger-figures dd {
+    margin: 2px 0 0;
+  }
+
+  /* --- Expense entry --------------------------------------------------
+     The same boxed fields as an invoice line: the label rides inside. */
+  .expense-form .entry-intro {
+    display: none;
+  }
+  .expense-entry {
+    padding: 10px 12px 4px;
+  }
+  .expense-entry .entry-heading {
+    margin: -4px -6px 8px 0;
+  }
+  .expense-fields {
+    gap: 8px !important;
+  }
+  .expense-fields > label {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-width: 0;
+    padding: 5px 12px 2px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    font-size: 11px !important;
+    line-height: 1.3;
+    color: var(--ink-muted);
+  }
+  .expense-fields > label:focus-within {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  .expense-fields > label input,
+  .expense-fields > label select {
+    min-height: 32px;
+    height: 32px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    outline: none;
+    box-shadow: none;
+    color: var(--ink);
+  }
+  .expense-fields > label select {
+    padding-right: 0;
+  }
+  .expense-entry .optional-fields {
+    margin-top: 4px;
+  }
+
+  /* --- Settings: set once, so tighter rather than redesigned ------------ */
+  .page-settings .panel,
+  .page-settings .settings-card {
+    padding: 16px;
+  }
+  .page-settings .form-grid {
+    gap: 12px;
+  }
+
+  /* --- Invoice entry --------------------------------------------------
+     A line is two rows: what it is, then how many at what price. Labels sit
+     inside their boxes, so the price row costs one field height, not two. */
+  .invoice-form .form-grid.three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .invoice-form .form-grid.three > .field {
+    grid-column: 1 / -1;
+  }
+  .invoice-form .form-grid.three input[type="date"] {
+    min-width: 0;
+    padding-inline: 10px;
+  }
+  .invoice-form .form-section-heading {
+    margin: 20px 0 10px;
+  }
+  .item-list {
+    display: grid;
+    gap: 10px;
+  }
+  .invoice-form .item-row {
+    grid-template-columns:
+      24px minmax(0, 0.8fr) minmax(0, 1.25fr) minmax(0, 1fr)
+      40px;
+    grid-template-areas:
+      "num  desc desc desc del"
+      "qty  qty  unit price price"
+      "sect sect total total total";
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 10px 4px !important;
+    border-radius: 12px;
+  }
+  .invoice-form .mobile-item-heading {
+    grid-area: num;
+    display: flex;
+    justify-content: center;
+  }
+  .invoice-form .mobile-item-heading b {
+    display: none;
+  }
+  .invoice-form .entry-number {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    font-size: 11px;
+  }
+  .invoice-form .item-description {
+    grid-area: desc;
+    font-size: 0 !important;
+  }
+  .invoice-form .item-row > label:nth-of-type(2) {
+    grid-area: qty;
+  }
+  .invoice-form .item-row > label:nth-of-type(3) {
+    grid-area: unit;
+  }
+  .invoice-form .item-row > label:nth-of-type(4) {
+    grid-area: price;
+    grid-column: 4 / 6;
+  }
+  .invoice-form .item-row > label:not(.item-description) {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-width: 0;
+    padding: 5px 10px 2px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    font-size: 11px !important;
+    line-height: 1.3;
+    color: var(--ink-muted);
+    cursor: text;
+  }
+  .invoice-form .item-row > label:not(.item-description):focus-within {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  .invoice-form .item-row > label:not(.item-description) input,
+  .invoice-form .item-row > label:not(.item-description) select {
+    min-height: 30px;
+    height: 30px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    outline: none;
+    box-shadow: none;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .invoice-form .item-row > label:not(.item-description) select {
+    padding-right: 0;
+  }
+  .invoice-form .item-row .item-section {
+    grid-area: sect;
+    align-self: start;
+  }
+  .invoice-form .item-row .optional-fields > summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+  .invoice-form .item-row .optional-fields > summary span {
+    display: inline;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 400;
+  }
+  .invoice-form .item-row .optional-fields > summary .optional-hint {
+    display: none;
+  }
+  .invoice-form .item-row .item-section[open] {
+    grid-area: auto;
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+  .invoice-form .item-row .item-section[open] input {
+    margin-bottom: 6px;
+  }
+  .invoice-form .item-row .item-section[open] ~ .item-total {
+    grid-area: auto;
+    grid-column: 1 / -1;
+    grid-row: 4;
+  }
+  .invoice-form .item-row .item-total {
+    grid-area: total;
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: baseline;
+    gap: 6px;
+    height: auto;
+    padding: 0;
+    text-align: right;
+  }
+  .invoice-form .item-row .item-total span {
+    font-size: 11px;
+  }
+  .invoice-form .item-row .item-total b {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    font-family: Manrope, sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .invoice-form .item-row > .icon-button {
+    grid-area: del;
+    width: 40px;
+    height: 44px;
+    margin: 0;
+    justify-self: end;
+  }
+  .invoice-form .item-row > .icon-button:disabled {
+    opacity: 0.3;
+  }
+  .invoice-form .billed-before {
+    margin: 14px 0 4px;
+  }
+  .invoice-form .billed-chips {
+    flex-wrap: nowrap;
+    margin: 0 -20px;
+    padding: 0 20px 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  .invoice-form .billed-chips::-webkit-scrollbar {
+    display: none;
+  }
+  .invoice-form .billed-chip {
+    flex-shrink: 0;
+    max-width: 240px;
+    scroll-snap-align: start;
+  }
+  .invoice-extras {
+    margin-block: 16px 0;
+  }
+  .invoice-extras > summary {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-height: 48px;
+  }
+  .invoice-extras > summary span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .invoice-extras .invoice-form-bottom {
+    margin-top: 4px;
+  }
+  .form-note {
+    margin: 16px 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ink-muted);
+  }
+
+  /* The footer is the invoice's running total and its two moves: another line,
+     or done. Both sit under the thumb, wherever the list has scrolled to. */
+  .modal .invoice-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin-top: 16px;
+    padding-top: 12px;
+  }
+  .footer-summary {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+    color: var(--ink-muted);
+  }
+  .footer-summary strong {
+    font-family: Manrope, sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .invoice-footer > .button-row {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .invoice-footer > .button-row .btn {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+    padding-inline: 10px;
+  }
+  .invoice-footer > .button-row .btn.primary {
+    flex-grow: 1.4;
+  }
+
+  /* --- Invoice view --------------------------------------------------- */
+  .modal .print-toolbar {
+    padding: 12px 16px;
+    gap: 10px;
+  }
+  .modal .print-toolbar > .button-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+  .modal .print-toolbar > .button-row > .btn {
+    min-width: 0;
+    padding: 6px;
+    gap: 6px;
+    font-size: 12px;
+    line-height: 1.2;
+    white-space: normal;
+  }
+  .modal .print-toolbar > .button-row > .btn.primary {
+    grid-column: 1 / -1;
+    font-size: 14px;
+  }
+  .modal .print-toolbar > .button-row > .btn:not(.primary) {
+    flex-direction: column;
+    min-height: 60px;
+    gap: 4px;
+  }
+}
+
+/* The smallest phones (320px): the line's three boxes still need 44px each,
+   so the padding around them gives way first. */
+@media screen and (max-width: 380px) {
+  .modal .invoice-form.form-body {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .modal .invoice-form .form-footer {
+    margin-left: -14px;
+    margin-right: -14px;
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .invoice-form .item-row {
+    gap: 6px;
+    padding: 8px 8px 2px !important;
+  }
+  .invoice-form .item-row > label:not(.item-description) {
+    padding-inline: 6px;
+  }
+  .invoice-form .item-row > label:not(.item-description) select {
+    padding-right: 0;
+  }
+  .invoice-form .billed-chips {
+    margin: 0 -14px;
+    padding: 0 14px 4px;
   }
 }

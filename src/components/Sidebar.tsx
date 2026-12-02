@@ -1,17 +1,20 @@
 import { ArrowRight, LogOut, ShieldCheck } from "lucide-react";
 import Brand from "../Brand";
-import { nav, type Page } from "../lib/nav";
+import { pageLabel, nav, type Page } from "../lib/nav";
 import type { Data } from "../domain";
 
 /** Desktop navigation. Below 760px this is hidden and BottomNav takes over. */
 export default function Sidebar({
   data,
+  invoiceCount,
   page,
   demo,
   go,
   logout,
 }: {
   data: Data;
+  /** From the workspace summary; data.invoices is empty when signed in. */
+  invoiceCount: number;
   page: Page;
   demo: boolean;
   go: (p: Page) => void;
@@ -55,11 +58,9 @@ export default function Sidebar({
               onClick={() => go(n.name)}
             >
               <n.icon size={19} />
-              {n.name}
+              {pageLabel(n.name)}
               {n.name === "Invoices" && (
-                <span className="nav-count">
-                  {data.invoices.filter((i) => !i.voided).length}
-                </span>
+                <span className="nav-count">{invoiceCount}</span>
               )}
             </button>
           ))}

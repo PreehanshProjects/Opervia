@@ -7,11 +7,11 @@ import { mobileNav, type Page } from "../lib/nav";
  */
 export default function BottomNav({
   page,
-  unpaidCount,
+  invoiceCount,
   go,
 }: {
   page: Page;
-  unpaidCount: number;
+  invoiceCount: number;
   go: (p: Page) => void;
 }) {
   return (
@@ -29,9 +29,9 @@ export default function BottomNav({
           >
             <span className="nav-icon">
               <n.icon size={20} strokeWidth={active ? 2.2 : 1.9} />
-              {n.name === "Invoices" && !!unpaidCount && (
+              {n.name === "Invoices" && !!invoiceCount && (
                 <span className="nav-dot" aria-hidden="true">
-                  {unpaidCount > 99 ? "99+" : unpaidCount}
+                  {invoiceCount > 99 ? "99+" : invoiceCount}
                 </span>
               )}
             </span>

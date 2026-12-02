@@ -29,6 +29,7 @@ export default function ExpenseForm({
   draft,
   onDraftChange,
   recent = [],
+  draftStatus,
 }: {
   expense?: Expense;
   busy: boolean;
@@ -37,12 +38,15 @@ export default function ExpenseForm({
   draft: Expense[];
   onDraftChange: (expenses: Expense[]) => void;
   recent?: Expense[];
+  draftStatus?: string;
 }) {
   const [rows, setRows] = useState<Expense[]>(() =>
     expense ? [expense] : draft.length ? draft : [blank()],
   );
   const [saved, setSaved] = useState("");
   const [resumed, setResumed] = useState(!expense && draft.length > 0);
+  const [discarding, setDiscarding] = useState(false);
+  const lastDraft = useRef(JSON.stringify(draft));
   const [error, setError] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const saving = useRef(false);
@@ -55,13 +59,25 @@ export default function ExpenseForm({
     ).values(),
   ].slice(0, 6);
   useEffect(() => {
-    if (!expense)
-      onDraftChange(
-        rows.some((row) => row.description || row.amount || row.note)
-          ? rows
-          : [],
-      );
+    if (expense) return;
+    const next = rows.some((row) => row.description || row.amount || row.note)
+      ? rows
+      : [];
+    const serialised = JSON.stringify(next);
+    if (serialised !== lastDraft.current) {
+      lastDraft.current = serialised;
+      onDraftChange(next);
+    }
   }, [rows, expense, onDraftChange]);
+  // The draft changed from outside this form (another tab saved or edited it).
+  useEffect(() => {
+    if (expense) return;
+    const serialised = JSON.stringify(draft);
+    if (serialised !== lastDraft.current) {
+      lastDraft.current = serialised;
+      setRows(draft.length ? draft : [blank()]);
+    }
+  }, [draft, expense]);
 
   function update(id: string, patch: Partial<Expense>) {
     setSaved("");
@@ -86,7 +102,12 @@ export default function ExpenseForm({
     setSaved("");
   }
   async function save(keepOpen: boolean) {
-    if (busy || saving.current || !formRef.current?.reportValidity()) return;
+    if (busy || saving.current) return;
+    // The sticky footer can hide the field the browser complains about.
+    formRef.current
+      ?.querySelector(":invalid:not(form)")
+      ?.scrollIntoView({ block: "center" });
+    if (!formRef.current?.reportValidity()) return;
     setError("");
     if (rows.some((row) => !row.description.trim())) {
       setError("Give every expense a description before saving.");
@@ -145,8 +166,50 @@ export default function ExpenseForm({
       )}
       {resumed && (
         <p className="draft-note" role="status">
-          Your unfinished entries are still here. They are kept until you reload
-          or sign out.
+          Your unfinished entries are ready to continue.
+        </p>
+      )}
+      {resumed &&
+        (discarding ? (
+          <div
+            className="draft-discard"
+            role="group"
+            aria-label="Discard unfinished expenses"
+          >
+            <p>Discard these unfinished entries?</p>
+            <button
+              type="button"
+              className="btn secondary"
+              onClick={() => setDiscarding(false)}
+            >
+              Keep draft
+            </button>
+            <button
+              type="button"
+              className="btn danger"
+              disabled={busy}
+              onClick={() => {
+                setRows([blank()]);
+                setResumed(false);
+                setDiscarding(false);
+              }}
+            >
+              Discard entries
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="text-button"
+            disabled={busy}
+            onClick={() => setDiscarding(true)}
+          >
+            Discard draft
+          </button>
+        ))}
+      {!expense && draftStatus && (
+        <p className="draft-status" role="status">
+          {draftStatus}
         </p>
       )}
       {!expense && suggestions.length > 0 && (

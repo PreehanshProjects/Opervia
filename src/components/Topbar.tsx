@@ -1,10 +1,12 @@
 import { ChevronRight, LogOut, Settings } from "lucide-react";
 import ThemeSwitch from "./ThemeSwitch";
 import type { Theme } from "../lib/theme";
-import type { Page } from "../lib/nav";
+import { pageLabel, type Page } from "../lib/nav";
 
 export default function Topbar({
   page,
+  business,
+  scrolled = false,
   demo,
   email,
   theme,
@@ -13,6 +15,10 @@ export default function Topbar({
   logout,
 }: {
   page: Page;
+  /** The trading name: on a phone the bar is the only place it appears. */
+  business?: string;
+  /** Past the page heading, the bar takes over naming the page. */
+  scrolled?: boolean;
   demo: boolean;
   email?: string;
   theme: Theme;
@@ -21,7 +27,7 @@ export default function Topbar({
   logout: () => void;
 }) {
   return (
-    <header className="topbar">
+    <header className={`topbar ${scrolled ? "is-scrolled" : ""}`}>
       <div>
         <img
           className="topbar-mark"
@@ -31,9 +37,18 @@ export default function Topbar({
           alt=""
           aria-hidden="true"
         />
+        {/* On a phone the root crumb goes: the bar keeps only where you are. */}
         <span className="breadcrumb">
-          Workspace <ChevronRight size={13} /> <b>{page}</b>
+          <span className="crumb-root">
+            Workspace <ChevronRight size={13} />
+          </span>{" "}
+          <b>{pageLabel(page)}</b>
         </span>
+        {business && (
+          <span className="topbar-business" aria-hidden="true">
+            {business}
+          </span>
+        )}
       </div>
       <div className="topbar-right">
         <span className={`connection ${demo ? "demo" : ""}`}>

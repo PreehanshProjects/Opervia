@@ -186,6 +186,64 @@ export async function getInvoice(id: string): Promise<Invoice | null> {
   check(error);
   return (data as Invoice) ?? null;
 }
+
+export async function getExpense(id: string): Promise<Expense | null> {
+  const { data, error } = await supabase!
+    .from("expenses")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+  check(error);
+  return data as Expense | null;
+}
+
+export async function getPayment(id: string): Promise<Payment | null> {
+  const { data, error } = await supabase!
+    .from("payments")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+  check(error);
+  return data as Payment | null;
+}
+
+/** Fetch every payment for one record; never use the empty reference-data arrays. */
+export async function getPayments(
+  id: string,
+  opening = false,
+): Promise<Payment[]> {
+  const rows: Payment[] = [];
+  for (let offset = 0; ; offset += 500) {
+    let query = supabase!
+      .from("payments")
+      .select("*")
+      .eq(opening ? "customer_id" : "invoice_id", id);
+    if (opening) query = query.is("invoice_id", null);
+    const { data, error } = await query
+      .order("date")
+      .order("id")
+      .range(offset, offset + 499);
+    check(error);
+    rows.push(...((data ?? []) as Payment[]));
+    if (!data || data.length < 500) return rows;
+  }
+}
+/** Every payment received against an opening balance, across all customers. */
+export async function getOpeningPayments(): Promise<Payment[]> {
+  const rows: Payment[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await supabase!
+      .from("payments")
+      .select("*")
+      .is("invoice_id", null)
+      .order("date")
+      .order("id")
+      .range(offset, offset + 499);
+    check(error);
+    rows.push(...((data ?? []) as Payment[]));
+    if (!data || data.length < 500) return rows;
+  }
+}
 /**
  * Corrects an invoice in place, keeping its number. The server refuses once a
  * payment exists against it, so this is only ever reachable for an invoice that
@@ -235,16 +293,25 @@ export async function voidInvoice(id: string) {
  * holds, so correcting a typo is allowed — the own_expenses policy is FOR ALL.
  */
 export async function saveExpense(expense: Expense) {
-  return saveExpenses([expense]);
+  return saveExpenses([expense], { replace: true });
 }
-/** One database statement saves the entire batch atomically. Stable IDs make retries safe. */
-export async function saveExpenses(expenses: Expense[]) {
+/**
+ * One database statement saves the entire batch atomically. Stable IDs make
+ * retries safe. A new batch never replaces an existing row: a draft kept after
+ * an ambiguous failure may hold IDs that already committed and were edited
+ * since, and saving it again must not revert those edits.
+ */
+export async function saveExpenses(
+  expenses: Expense[],
+  { replace = false }: { replace?: boolean } = {},
+) {
   if (!expenses.length || expenses.length > 50)
     throw new Error("Save between 1 and 50 expenses at a time.");
   const owner_id = await owner();
-  const { error } = await supabase!
-    .from("expenses")
-    .upsert(expenses.map((expense) => ({ ...expense, owner_id })));
+  const { error } = await supabase!.from("expenses").upsert(
+    expenses.map((expense) => ({ ...expense, owner_id })),
+    { onConflict: "id", ignoreDuplicates: !replace },
+  );
   check(error);
 }
 export async function deleteExpense(id: string) {

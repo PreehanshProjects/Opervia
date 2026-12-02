@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   FileText,
   Plus,
+  Printer,
   Receipt,
   ShieldCheck,
   Users,
@@ -25,8 +26,10 @@ export default function Overview({
   expenses,
   go,
   openNew,
+  onBlank,
   onOpenInvoice,
   onAddCustomer,
+  onReceivePayment,
   onAddExpense,
   onReviewOverdue,
 }: {
@@ -42,8 +45,10 @@ export default function Overview({
   expenses: number;
   go: (p: Page) => void;
   openNew: () => void;
+  onBlank: () => void;
   onOpenInvoice: (i: InvoiceRow) => void;
   onAddCustomer: () => void;
+  onReceivePayment: () => void;
   onAddExpense: () => void;
   onReviewOverdue: () => void;
 }) {
@@ -72,7 +77,7 @@ export default function Overview({
         <Stat
           title="Business expenses"
           value={money(expenses)}
-          hint={`${totals?.expenseCount ?? 0} expenses recorded`}
+          hint={`${totals?.expenseCount ?? 0} ${totals?.expenseCount === 1 ? "expense" : "expenses"} recorded`}
           icon={<ArrowUpRight size={20} />}
         />
         <Stat
@@ -82,6 +87,37 @@ export default function Overview({
           icon={<Wallet size={19} />}
         />
       </section>
+      {/* Phones only. The four things done at a counter, in one thumb row. The
+          heading buttons and the money actions below stand down there, so each
+          action still exists exactly once on screen. */}
+      <nav className="overview-quick" aria-label="Quick actions">
+        <button type="button" className="primary" onClick={openNew}>
+          <Plus size={20} />
+          New invoice
+        </button>
+        <button type="button" onClick={onReceivePayment}>
+          <ArrowDownLeft size={20} />
+          Receive payment
+        </button>
+        <button type="button" onClick={onAddExpense}>
+          <ArrowUpRight size={20} />
+          Add expense
+        </button>
+        <button type="button" onClick={onBlank}>
+          <Printer size={20} />
+          Blank invoice
+        </button>
+      </nav>
+      <div className="overview-money-actions">
+        <button className="btn primary" onClick={onReceivePayment}>
+          <ArrowDownLeft size={17} />
+          Receive payment
+        </button>
+        <button className="btn secondary" onClick={onAddExpense}>
+          <Plus size={17} />
+          Add expense
+        </button>
+      </div>
       <button
         type="button"
         className="transactions-shortcut"
@@ -117,7 +153,7 @@ export default function Overview({
           </div>
         </div>
         <div className="right-stack">
-          <div className="collect-card">
+          <div className={`collect-card ${overdueCount ? "" : "is-clear"}`}>
             <div className="collect-icon">
               <Receipt size={23} />
             </div>

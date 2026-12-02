@@ -7,16 +7,10 @@ import {
   dateLabel,
   money,
   type Customer,
-  type LedgerMode,
   type LedgerPage,
   type OpeningBalance,
   type Payment,
 } from "../domain";
-
-const MODES: { id: LedgerMode; label: string }[] = [
-  { id: "account", label: "Customer account" },
-  { id: "cash", label: "Cash book" },
-];
 
 export default function Ledger({
   page,
@@ -31,10 +25,9 @@ export default function Ledger({
   setSearch,
   onPrintStatement,
   customers,
+  openingCustomers = [],
   ledgerCustomer,
   setLedgerCustomer,
-  mode,
-  setMode,
   opening,
   openingOwed,
   busy,
@@ -54,53 +47,32 @@ export default function Ledger({
   /** Gathers the customer's whole account itself, then opens the print sheet. */
   onPrintStatement: (c: Customer) => void;
   customers: Customer[];
+  /** Customers carrying a balance from before Opervia. */
+  openingCustomers?: string[];
   ledgerCustomer: string;
   setLedgerCustomer: (id: string) => void;
-  mode: LedgerMode;
-  setMode: (m: LedgerMode) => void;
   /** Only set when a single customer is selected and they owe from before. */
   opening?: OpeningBalance;
   openingOwed: number;
   busy: boolean;
   onRecordOpeningPayment: (p: Payment) => Promise<boolean>;
 }) {
-  const cash = mode === "cash";
   const filtered = !!(search || from || to);
   const selected = customers.find((c) => c.id === ledgerCustomer);
   return (
     <>
-      <div className="ledger-modes tabs" role="group" aria-label="Ledger view">
-        {MODES.map((m) => (
-          <button
-            type="button"
-            key={m.id}
-            className={mode === m.id ? "active" : ""}
-            aria-pressed={mode === m.id}
-            onClick={() => setMode(m.id)}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
       <div className="ledger-summary">
         <div>
-          <span>{cash ? "NET CASH MOVEMENT" : "CUSTOMER BALANCE"}</span>
+          <span>CUSTOMER BALANCE</span>
           <h2>{money(page?.closing ?? 0)}</h2>
-          <p>
-            {cash
-              ? "Payments received less expenses · this is not profit"
-              : "Invoices less payments · expenses are in the cash book"}
-          </p>
-          {/* The figures the filters imply. Credits are money in and debits
-              money out in both readings — only the names change. Totals of
-              everything that matched, so they hold while paging through it. */}
+          <p>Invoices and opening balances, less payments</p>
           <dl className="ledger-figures">
             <div>
-              <dt>{cash ? "Money in" : "Received"}</dt>
+              <dt>Received</dt>
               <dd className="green">{money(page?.credits ?? 0)}</dd>
             </div>
             <div>
-              <dt>{cash ? "Money out" : "Billed"}</dt>
+              <dt>Billed</dt>
               <dd>{money(page?.debits ?? 0)}</dd>
             </div>
             <div>
@@ -109,47 +81,46 @@ export default function Ledger({
             </div>
           </dl>
         </div>
-        {cash ? (
-          /* Expenses are not bought per customer, so there is nothing to filter
-             by here. Saying so beats a disabled control the user has to poke. */
-          <p className="ledger-scope-note">
-            The whole business. Expenses are bought in bulk and belong to no one
-            customer.
-          </p>
-        ) : (
-          <div className="ledger-scope">
-            <label>
-              View customer
-              <select
-                value={ledgerCustomer}
-                onChange={(e) => setLedgerCustomer(e.target.value)}
-              >
-                <option value="">All customers</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {/* A statement is one customer's account on paper. There is no such
+        <div className="ledger-scope">
+          <label>
+            View customer
+            <select
+              value={ledgerCustomer}
+              onChange={(e) => setLedgerCustomer(e.target.value)}
+            >
+              <option value="">All customers</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {/* A statement is one customer's account on paper. There is no such
                 document for "all customers", so the action appears with the
                 account it would print. */}
-            {selected && (
-              <button
-                type="button"
-                className="btn secondary"
-                onClick={() => onPrintStatement(selected)}
-              >
-                <Printer size={15} />
-                Print statement
-              </button>
-            )}
-          </div>
-        )}
+          {selected && (
+            <button
+              type="button"
+              className="btn secondary"
+              onClick={() => onPrintStatement(selected)}
+            >
+              <Printer size={15} />
+              Print statement
+            </button>
+          )}
+        </div>
       </div>
+      {!ledgerCustomer && openingCustomers.length > 0 && (
+        <p className="ledger-hint">
+          To receive a payment against an opening balance, choose the customer
+          under View customer.
+        </p>
+      )}
       {opening && openingOwed > 0 && (
+        // Keyed so switching customer never keeps the previous one's form.
         <OpeningPaymentForm
+          key={opening.customer_id}
           customerId={opening.customer_id}
           customerName={
             customers.find((c) => c.id === opening.customer_id)?.name ??
@@ -165,7 +136,7 @@ export default function Ledger({
         <FilterBar
           search={search}
           setSearch={setSearch}
-          searchLabel={cash ? "Search the cash book" : "Search the ledger"}
+          searchLabel="Search customer balances"
           from={from}
           to={to}
           setRange={setRange}
@@ -182,9 +153,9 @@ export default function Ledger({
                 <tr>
                   <th>DATE</th>
                   <th>ENTRY</th>
-                  <th>{cash ? "MONEY OUT" : "DEBIT"}</th>
-                  <th>{cash ? "MONEY IN" : "CREDIT"}</th>
-                  <th>{cash ? "RUNNING NET CASH" : "RUNNING BALANCE"}</th>
+                  <th>DEBIT</th>
+                  <th>CREDIT</th>
+                  <th>RUNNING BALANCE</th>
                 </tr>
               </thead>
               <tbody>
@@ -196,21 +167,18 @@ export default function Ledger({
                       <small>{r.detail}</small>
                     </td>
                     <td
-                      className="number"
-                      data-label={cash ? "Money out" : "Debit"}
+                      className={`number ${r.debit ? "" : "is-empty"}`}
+                      data-label="Debit"
                     >
                       {r.debit ? money(r.debit) : "—"}
                     </td>
                     <td
-                      className="number green"
-                      data-label={cash ? "Money in" : "Credit"}
+                      className={`number green ${r.credit ? "" : "is-empty"}`}
+                      data-label="Credit"
                     >
                       {r.credit ? money(r.credit) : "—"}
                     </td>
-                    <td
-                      className="number"
-                      data-label={cash ? "Running net cash" : "Running balance"}
-                    >
+                    <td className="number" data-label="Running balance">
                       <b>{money(r.balance)}</b>
                     </td>
                   </tr>
@@ -232,9 +200,7 @@ export default function Ledger({
                 ? "Search looks at the entry and the line beneath it — a number, a name, a description."
                 : from || to
                   ? "Try a wider date range, or clear the dates to see everything."
-                  : cash
-                    ? "Payments received and expenses recorded will appear here automatically."
-                    : "Invoices and payments will appear here automatically."
+                  : "Invoices and payments will appear here automatically."
             }
           />
         )}

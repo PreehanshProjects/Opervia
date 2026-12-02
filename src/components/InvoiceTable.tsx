@@ -67,7 +67,16 @@ export default function InvoiceTable({
               </td>
               <td>{dateLabel(i.date)}</td>
               <td className="number">{money(Number(i.total))}</td>
-              <td className="number">{money(Number(i.balance_due))}</td>
+              <td
+                className={`number ${
+                  Number(i.balance_due) > 0 &&
+                  Number(i.balance_due) < Number(i.total)
+                    ? "part-paid"
+                    : ""
+                }`}
+              >
+                {money(Number(i.balance_due))}
+              </td>
               <td>
                 <span className={`badge ${i.derived_status.toLowerCase()}`}>
                   {i.derived_status}

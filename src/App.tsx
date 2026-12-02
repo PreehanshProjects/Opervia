@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ArrowLeft,
   ArrowRight,
   Check,
   Contrast,
@@ -41,9 +42,9 @@ import {
   summarise,
   type ExpenseQuery,
   type InvoiceQuery,
-  type LedgerMode,
   type LedgerQuery,
   type LedgerRow,
+  type Payment,
   type Summary,
   totals,
   validateInvoice,
@@ -71,6 +72,8 @@ import Expenses from "./pages/Expenses";
 import CustomerForm from "./forms/CustomerForm";
 import BusinessForm from "./forms/BusinessForm";
 import InvoiceForm from "./forms/InvoiceForm";
+import ReceivePayment from "./forms/ReceivePayment";
+import { useExpenseDraft } from "./lib/useExpenseDraft";
 import PaymentForm from "./forms/PaymentForm";
 import ExpenseForm from "./forms/ExpenseForm";
 import { clearRescuedDraft, hasRescuedDraft } from "./lib/draft";
@@ -150,7 +153,6 @@ export default function App() {
   const [expenseOffset, setExpenseOffset] = useState(0);
   const [ledgerOffset, setLedgerOffset] = useState(0);
   const [ledgerCustomer, setLedgerCustomer] = useState("");
-  const [ledgerMode, setLedgerMode] = useState<LedgerMode>("account");
   // Gathered in full when the statement is opened, so the sheet shows the whole
   // account rather than whichever page of it happened to be on screen.
   const [statement, setStatement] = useState<{
@@ -164,8 +166,13 @@ export default function App() {
   } | null>(null);
   const [customerEdit, setCustomerEdit] = useState<Customer | undefined>();
   const [expenseEdit, setExpenseEdit] = useState<Expense | undefined>();
-  // Keep an unfinished batch when the sheet is closed, only within this workspace session.
-  const [expenseDraft, setExpenseDraft] = useState<Expense[]>([]);
+  const expenseDraftState = useExpenseDraft(session?.user.id, demo);
+  const { draft: expenseDraft, setDraft: setExpenseDraft } = expenseDraftState;
+  const [transactionDetail, setTransactionDetail] = useState<Payment | null>(
+    null,
+  );
+  const [transactionError, setTransactionError] = useState("");
+  const [transactionRow, setTransactionRow] = useState<LedgerRow | null>(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
   // Set when "Add customer" is used from inside the invoice form. The customer
   // dialog then stacks on top instead of replacing the invoice dialog, so the
@@ -214,7 +221,6 @@ export default function App() {
         setAuthLoading(false);
         if (event === "PASSWORD_RECOVERY") setRecovery(true);
         if (event === "SIGNED_OUT") {
-          setExpenseDraft([]);
           loadGeneration.current++;
           setData(emptyData());
           setSelected(null);
@@ -271,7 +277,6 @@ export default function App() {
     from,
     to,
     ledgerCustomer,
-    ledgerMode,
   ]);
   // Theme: apply on change, and follow the device while set to "system".
   useEffect(() => {
@@ -686,7 +691,6 @@ export default function App() {
     setError("");
   }
   async function logout() {
-    setExpenseDraft([]);
     clearRescuedDraft();
     if (demo) {
       setDemo(false);
@@ -780,15 +784,25 @@ export default function App() {
     JSON.stringify([session?.user.id, dataVersion]),
     !!session && !demo && modal === "expense" && !expenseEdit,
   );
+  // What the invoice form recalls units and prices from. data.invoices is
+  // empty when signed in, so the most recent invoices are fetched instead.
+  const recentInvoices = useQuery(
+    async () => {
+      const owner = session!.user.id;
+      const result = await api.listInvoices({ limit: 200, offset: 0 });
+      return { owner, rows: result.rows as Invoice[] };
+    },
+    JSON.stringify(["recent-invoices", session?.user.id, dataVersion]),
+    !!session && !demo && modal === "invoice" && (!selected || editing),
+  );
   const ledgerQuery: LedgerQuery = {
-    // The cash book covers the whole business; see LedgerMode.
-    customer_id: (ledgerMode === "account" && ledgerCustomer) || undefined,
+    customer_id: ledgerCustomer || undefined,
     from: from || undefined,
     to: to || undefined,
     search: debouncedSearch || undefined,
     limit: LEDGER_PAGE,
     offset: ledgerOffset,
-    mode: ledgerMode,
+    mode: "account",
   };
   const ledgerPage = useQuery(
     () =>
@@ -842,12 +856,126 @@ export default function App() {
     page === "Customers",
   );
   const customerBalances = balanceQuery.data ?? {};
+  // data.payments is empty when signed in, so opening payments are fetched for
+  // the customer cards' "owed from before Opervia" note.
+  const openingPaymentsAll = useQuery(
+    () => (demo ? Promise.resolve(data.payments) : api.getOpeningPayments()),
+    JSON.stringify(["opening-payments", demo, dataVersion]),
+    page === "Customers",
+  );
   const currentInvoice = selected
     ? ((invoicePage.data?.rows.find((i) => i.id === selected.id) ??
         selected) as Invoice)
     : undefined;
+  // The subject is what is being looked at; the key also changes after every
+  // write. A reload of the same subject keeps its payments on screen rather
+  // than blanking the whole view, and only the first load shows "Loading".
+  const invoiceSubject = JSON.stringify([transactionScope, selected?.id]);
+  const invoiceKey = JSON.stringify([invoiceSubject, dataVersion]);
+  const invoicePaymentQuery = useQuery(
+    async () => ({
+      subject: invoiceSubject,
+      payments: await api.getPayments(selected!.id),
+    }),
+    invoiceKey,
+    !!selected &&
+      !demo &&
+      !!session &&
+      (modal === "invoice" || modal === "receive"),
+  );
+  const invoicePayments = demo
+    ? data.payments
+    : invoicePaymentQuery.data?.subject === invoiceSubject
+      ? invoicePaymentQuery.data.payments
+      : [];
+  const invoicePaymentsReady =
+    demo ||
+    (invoicePaymentQuery.data?.subject === invoiceSubject &&
+      !invoicePaymentQuery.error);
+  /** Payments on screen may be a write behind until the reload lands. */
+  const invoicePaymentsStale = !demo && invoicePaymentQuery.loading;
+  const openingSubject = JSON.stringify([
+    transactionScope,
+    ledgerCustomer,
+    customerEdit?.id,
+  ]);
+  const openingKey = JSON.stringify([openingSubject, dataVersion]);
+  const openingCustomerId = customerEdit?.id || ledgerCustomer;
+  const openingPaymentQuery = useQuery(
+    async () => ({
+      subject: openingSubject,
+      payments: await api.getPayments(openingCustomerId, true),
+    }),
+    openingKey,
+    !!openingCustomerId &&
+      !demo &&
+      !!session &&
+      (page === "Ledger" || modal === "customer"),
+  );
+  const openingPaymentsReady =
+    demo ||
+    (openingPaymentQuery.data?.subject === openingSubject &&
+      !openingPaymentQuery.error);
+  const openingPaymentsStale = !demo && openingPaymentQuery.loading;
+  const openingData = {
+    ...data,
+    payments: demo
+      ? data.payments
+      : openingPaymentQuery.data?.subject === openingSubject
+        ? openingPaymentQuery.data.payments
+        : [],
+  };
+  function openTransaction(row: LedgerRow) {
+    setTransactionRow(row);
+    setTransactionDetail(null);
+    setTransactionError("");
+    setModal("transaction");
+  }
+  useEffect(() => {
+    if (modal !== "transaction" || !transactionRow) return;
+    let cancelled = false;
+    const row = transactionRow;
+    void (async () => {
+      if (row.type === "Expense") {
+        const expense = demo
+          ? data.expenses.find((e) => e.id === row.id)
+          : await api.getExpense(row.id);
+        if (cancelled) return;
+        if (!expense)
+          throw new Error(
+            "This expense is no longer available. Refresh transactions and try again.",
+          );
+        setExpenseEdit(expense);
+        setModal("expense");
+      } else {
+        const payment = demo
+          ? data.payments.find((p) => p.id === row.id)
+          : await api.getPayment(row.id);
+        if (cancelled) return;
+        if (!payment)
+          throw new Error(
+            "This payment is no longer available. Refresh transactions and try again.",
+          );
+        if (payment.invoice_id) {
+          const invoice = demo
+            ? data.invoices.find((i) => i.id === payment.invoice_id)
+            : await api.getInvoice(payment.invoice_id);
+          if (cancelled) return;
+          if (!invoice) throw new Error("The invoice could not be found.");
+          openInvoice(invoice);
+        } else setTransactionDetail(payment);
+      }
+    })().catch((e) => {
+      if (!cancelled) setTransactionError(errorText(e));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [modal, transactionRow, transactionScope]);
   const openInvoice = (i: Invoice) => {
     setSelected(i);
+    setPaymentOpen(false);
+    setEditing(false);
     setModal("invoice");
   };
   if (authLoading)
@@ -878,10 +1006,19 @@ export default function App() {
     );
   return (
     <div className="app-shell">
-      <Sidebar data={data} page={page} demo={demo} go={go} logout={logout} />
+      <Sidebar
+        data={data}
+        invoiceCount={figures?.invoiceCount ?? 0}
+        page={page}
+        demo={demo}
+        go={go}
+        logout={logout}
+      />
       <div className="app-main">
         <Topbar
           page={page}
+          business={data.business.name}
+          scrolled={scrolled}
           demo={demo}
           email={session?.user.email}
           theme={theme}
@@ -891,16 +1028,31 @@ export default function App() {
         />
         {demo && (
           <div className="demo-banner">
-            You’re exploring sample data. Changes last until you leave this
-            demo.
+            <span className="demo-long">
+              You’re exploring sample data. Changes last until you leave this
+              demo.
+            </span>
+            <span className="demo-short">
+              Demo · sample data, nothing saved
+            </span>
             <button onClick={logout}>
               Exit demo <ArrowRight size={13} />
             </button>
           </div>
         )}
-        <main className="content">
+        <main className={`content page-${page.toLowerCase()}`}>
           <div className="page-heading">
             <div>
+              {page === "Ledger" && (
+                <button
+                  type="button"
+                  className="text-button back-link"
+                  onClick={() => go("Transactions")}
+                >
+                  <ArrowLeft size={15} />
+                  Back to transactions
+                </button>
+              )}
               <span className="eyebrow">
                 {page === "Overview"
                   ? "YOUR BUSINESS AT A GLANCE"
@@ -910,9 +1062,7 @@ export default function App() {
                 {page === "Overview"
                   ? "A clearer picture."
                   : page === "Ledger"
-                    ? ledgerMode === "cash"
-                      ? "Where your money went."
-                      : "Your customer ledger."
+                    ? "Customer balances."
                     : page === "Settings"
                       ? "Make yourself at home."
                       : `${page}.`}
@@ -925,10 +1075,7 @@ export default function App() {
                     Invoices: "Create, collect, and keep everything in order.",
                     Transactions:
                       "Every payment received and expense, together in date order.",
-                    Ledger:
-                      ledgerMode === "cash"
-                        ? "Every payment in and every expense out, in one line."
-                        : "Every invoice and payment, with a running balance.",
+                    Ledger: "What your customers owe, invoice by invoice.",
                     Customers:
                       "Good relationships start with the little details.",
                     Expenses: "Keep track of the cost of doing business.",
@@ -945,7 +1092,7 @@ export default function App() {
                     onClick={() => setModal("blank")}
                   >
                     <Printer size={16} />
-                    Blank invoice
+                    <span className="btn-label">Blank invoice</span>
                   </button>
                   <button className="btn primary" onClick={openNew}>
                     <Plus size={18} />
@@ -994,9 +1141,7 @@ export default function App() {
                       await exportCsv(
                         page === "Transactions"
                           ? "opervia-transactions.csv"
-                          : ledgerMode === "cash"
-                            ? "opervia-cash-book.csv"
-                            : "opervia-ledger.csv",
+                          : "opervia-ledger.csv",
                         [
                           [
                             "Date",
@@ -1009,7 +1154,7 @@ export default function App() {
                             page === "Transactions"
                               ? "Income MUR"
                               : "Credit MUR",
-                            page === "Transactions" || ledgerMode === "cash"
+                            page === "Transactions"
                               ? "Net cash MUR"
                               : "Balance MUR",
                           ],
@@ -1028,7 +1173,7 @@ export default function App() {
                   }
                 >
                   <Download size={16} />
-                  Export CSV
+                  <span className="btn-label">Export CSV</span>
                 </button>
               ) : null}
             </div>
@@ -1068,8 +1213,13 @@ export default function App() {
                   expenses={expenses}
                   go={go}
                   openNew={openNew}
+                  onBlank={() => setModal("blank")}
                   onOpenInvoice={openInvoice}
                   onAddCustomer={() => setModal("customer")}
+                  onReceivePayment={() => {
+                    setSelected(null);
+                    setModal("receive");
+                  }}
                   onAddExpense={() => setModal("expense")}
                   onReviewOverdue={() => {
                     go("Invoices");
@@ -1102,6 +1252,17 @@ export default function App() {
                   onNew={openNew}
                 />
               )}
+              {page === "Ledger" && openingPaymentQuery.error && (
+                <div className="error" role="alert">
+                  {openingPaymentQuery.error}
+                  <button
+                    className="btn secondary"
+                    onClick={openingPaymentQuery.reload}
+                  >
+                    Retry opening payments
+                  </button>
+                </div>
+              )}
               {page === "Ledger" && (
                 <Ledger
                   page={ledgerPage.data}
@@ -1119,27 +1280,32 @@ export default function App() {
                   setSearch={setSearch}
                   onPrintStatement={openStatement}
                   customers={data.customers}
+                  openingCustomers={data.openings.map((o) => o.customer_id)}
                   ledgerCustomer={ledgerCustomer}
                   setLedgerCustomer={setLedgerCustomer}
-                  mode={ledgerMode}
-                  setMode={setLedgerMode}
                   opening={
-                    ledgerMode === "account" && ledgerCustomer
+                    ledgerCustomer
                       ? openingFor(ledgerCustomer, data)
                       : undefined
                   }
                   openingOwed={
-                    ledgerMode === "account" && ledgerCustomer
-                      ? openingOutstanding(ledgerCustomer, data)
+                    ledgerCustomer
+                      ? openingPaymentsReady
+                        ? openingOutstanding(ledgerCustomer, openingData)
+                        : 0
                       : 0
                   }
-                  busy={busy}
+                  busy={busy || openingPaymentsStale}
                   onRecordOpeningPayment={async (payment) => {
                     return !!(await act(async () => {
                       if (demo)
                         setData((d) => ({
                           ...d,
-                          payments: [...d.payments, payment],
+                          // A second Enter before busy renders must not pay twice.
+                          payments: [
+                            ...d.payments.filter((p) => p.id !== payment.id),
+                            payment,
+                          ],
                         }));
                       else {
                         await api.recordPayment(payment);
@@ -1166,9 +1332,13 @@ export default function App() {
                     setFrom(f);
                     setTo(t);
                   }}
+                  onReceivePayment={() => {
+                    setSelected(null);
+                    setModal("receive");
+                  }}
+                  onOpen={(row) => void openTransaction(row)}
                   onAddExpense={() => setModal("expense")}
                   onCustomerLedger={() => {
-                    setLedgerMode("account");
                     go("Ledger");
                   }}
                 />
@@ -1177,12 +1347,19 @@ export default function App() {
                 <Customers
                   customers={data.customers}
                   balances={customerBalances}
-                  openings={Object.fromEntries(
-                    data.openings.map((o) => [
-                      o.customer_id,
-                      openingOutstanding(o.customer_id, data),
-                    ]),
-                  )}
+                  openings={
+                    openingPaymentsAll.data
+                      ? Object.fromEntries(
+                          data.openings.map((o) => [
+                            o.customer_id,
+                            openingOutstanding(o.customer_id, {
+                              ...data,
+                              payments: openingPaymentsAll.data!,
+                            }),
+                          ]),
+                        )
+                      : {}
+                  }
                   search={search}
                   setSearch={setSearch}
                   onOpen={(c) => {
@@ -1283,7 +1460,7 @@ export default function App() {
           where the sidebar is the navigation. */}
       <BottomNav
         page={page}
-        unpaidCount={data.invoices.filter((i) => !i.voided).length}
+        invoiceCount={figures?.invoiceCount ?? 0}
         go={go}
       />
       <button
@@ -1302,65 +1479,86 @@ export default function App() {
           suspended={!!confirming}
           onClose={customerOverInvoice ? closeStackedCustomer : closeModal}
         >
-          <CustomerForm
-            customer={customerEdit}
-            busy={busy}
-            invoiceCount={customerInvoiceCount ?? 0}
-            onDelete={
-              // Never offered before the count is in: an affordance that fails
-              // on tapping is worse than one that appears a moment late.
-              customerEdit &&
-              customerInvoiceCount !== null &&
-              canDeleteCustomer(customerEdit.id, data, customerInvoiceCount)
-                ? () =>
-                    setConfirming({ kind: "customer", customer: customerEdit })
-                : undefined
-            }
-            opening={
-              customerEdit ? openingFor(customerEdit.id, data) : undefined
-            }
-            openingSettled={
-              customerEdit ? openingPaid(customerEdit.id, data.payments) : 0
-            }
-            onSave={async (customer, owed) => {
-              const ok = await act(async () => {
-                if (demo) {
-                  setData((d) => ({
-                    ...d,
-                    customers: [
-                      ...d.customers.filter((c) => c.id !== customer.id),
-                      customer,
-                    ],
-                    openings: [
-                      ...d.openings.filter(
-                        (o) => o.customer_id !== customer.id,
-                      ),
-                      ...(owed.amount > 0
-                        ? [{ ...owed, customer_id: customer.id }]
-                        : []),
-                    ],
-                  }));
-                } else {
-                  // The customer must exist before an opening balance can
-                  // reference it, so these run in order, not in parallel.
-                  await api.saveCustomer(customer);
-                  const existing = openingFor(customer.id, data);
-                  if (owed.amount > 0 || existing)
-                    await api.saveOpeningBalance({
-                      customer_id: customer.id,
-                      ...owed,
-                    });
-                  await sync();
-                }
-              }, "Customer saved");
-              if (!ok) return;
-              if (customerOverInvoice) {
-                // Hand the new customer straight back to the waiting invoice.
-                setPresetCustomer(customer.id);
-                closeStackedCustomer();
-              } else closeModal();
-            }}
-          />
+          {customerEdit &&
+          openingFor(customerEdit.id, data) &&
+          !openingPaymentsReady ? (
+            <div className="form-body" role="status">
+              {openingPaymentQuery.error || "Loading opening balance..."}
+              {openingPaymentQuery.error && (
+                <button
+                  className="btn secondary"
+                  onClick={openingPaymentQuery.reload}
+                >
+                  Retry opening payments
+                </button>
+              )}
+            </div>
+          ) : (
+            <CustomerForm
+              customer={customerEdit}
+              busy={busy || openingPaymentsStale}
+              invoiceCount={customerInvoiceCount ?? 0}
+              onDelete={
+                // Never offered before the count is in: an affordance that fails
+                // on tapping is worse than one that appears a moment late.
+                customerEdit &&
+                customerInvoiceCount !== null &&
+                canDeleteCustomer(customerEdit.id, data, customerInvoiceCount)
+                  ? () =>
+                      setConfirming({
+                        kind: "customer",
+                        customer: customerEdit,
+                      })
+                  : undefined
+              }
+              opening={
+                customerEdit ? openingFor(customerEdit.id, data) : undefined
+              }
+              openingSettled={
+                customerEdit
+                  ? openingPaid(customerEdit.id, openingData.payments)
+                  : 0
+              }
+              onSave={async (customer, owed) => {
+                const ok = await act(async () => {
+                  if (demo) {
+                    setData((d) => ({
+                      ...d,
+                      customers: [
+                        ...d.customers.filter((c) => c.id !== customer.id),
+                        customer,
+                      ],
+                      openings: [
+                        ...d.openings.filter(
+                          (o) => o.customer_id !== customer.id,
+                        ),
+                        ...(owed.amount > 0
+                          ? [{ ...owed, customer_id: customer.id }]
+                          : []),
+                      ],
+                    }));
+                  } else {
+                    // The customer must exist before an opening balance can
+                    // reference it, so these run in order, not in parallel.
+                    await api.saveCustomer(customer);
+                    const existing = openingFor(customer.id, data);
+                    if (owed.amount > 0 || existing)
+                      await api.saveOpeningBalance({
+                        customer_id: customer.id,
+                        ...owed,
+                      });
+                    await sync();
+                  }
+                }, "Customer saved");
+                if (!ok) return;
+                if (customerOverInvoice) {
+                  // Hand the new customer straight back to the waiting invoice.
+                  setPresetCustomer(customer.id);
+                  closeStackedCustomer();
+                } else closeModal();
+              }}
+            />
+          )}
           {error && (
             <WriteError
               error={error}
@@ -1372,60 +1570,239 @@ export default function App() {
           )}
         </ModalShell>
       )}
+      {modal === "receive" && (
+        <ModalShell title="Receive payment" onClose={closeModal}>
+          {!selected ? (
+            <ReceivePayment
+              data={data}
+              demo={demo}
+              onChoose={setSelected}
+              onBalances={(customer) => {
+                closeModal();
+                go("Ledger");
+                setLedgerCustomer(customer);
+              }}
+            />
+          ) : !invoicePaymentsReady ? (
+            <div className="form-body" role="status">
+              {invoicePaymentQuery.error ||
+                "Checking the outstanding balance..."}
+              {invoicePaymentQuery.error && (
+                <button
+                  className="btn secondary"
+                  onClick={invoicePaymentQuery.reload}
+                >
+                  Retry payment history
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="receive-detail">
+              <div className="receive-context">
+                <span className="eyebrow">{selected.number}</span>
+                <h3>{selected.customer.name}</h3>
+                <p>{dateLabel(selected.date)}</p>
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={busy}
+                  onClick={() => {
+                    setSelected(null);
+                    setError("");
+                  }}
+                >
+                  <ArrowLeft size={15} />
+                  Choose another invoice
+                </button>
+              </div>
+              {balance(selected, invoicePayments) > 0 && !selected.voided ? (
+                <PaymentForm
+                  invoice={selected}
+                  payments={invoicePayments}
+                  busy={busy || invoicePaymentsStale}
+                  onSave={async (payment) => {
+                    const ok = await act(async () => {
+                      if (
+                        payment.amount <= 0 ||
+                        payment.amount > balance(selected, invoicePayments)
+                      )
+                        throw new Error(
+                          "Enter an amount up to the outstanding balance.",
+                        );
+                      if (demo)
+                        setData((d) => ({
+                          ...d,
+                          payments: [
+                            ...d.payments.filter((p) => p.id !== payment.id),
+                            payment,
+                          ],
+                        }));
+                      else {
+                        await api.recordPayment(payment);
+                        await sync();
+                      }
+                    }, "Payment received");
+                    if (ok) closeModal();
+                  }}
+                />
+              ) : (
+                <p className="form-body">
+                  This invoice has no outstanding balance.
+                </p>
+              )}
+              {error && (
+                <WriteError
+                  error={error}
+                  canRetry={canRetry}
+                  busy={busy}
+                  onRetry={async () => {
+                    if (await retryWrite()) closeModal();
+                  }}
+                  safe="Trying again will not record the payment twice."
+                />
+              )}
+            </div>
+          )}
+        </ModalShell>
+      )}
+      {modal === "transaction" && (
+        <ModalShell
+          title={
+            transactionRow?.type === "Expense"
+              ? "Expense details"
+              : "Payment details"
+          }
+          onClose={closeModal}
+        >
+          <div className="form-body">
+            {transactionError ? (
+              <div className="error" role="alert">
+                {transactionError}
+                <button
+                  className="btn secondary"
+                  onClick={() =>
+                    transactionRow && openTransaction({ ...transactionRow })
+                  }
+                >
+                  Try again
+                </button>
+              </div>
+            ) : !transactionDetail ? (
+              <p role="status">Opening transaction...</p>
+            ) : (
+              <>
+                <span className="eyebrow">OPENING BALANCE PAYMENT</span>
+                <h3>
+                  {data.customers.find(
+                    (c) => c.id === transactionDetail.customer_id,
+                  )?.name ?? "Customer payment"}
+                </h3>
+                <p className="received-amount">
+                  {money(transactionDetail.amount)}
+                </p>
+                <p>
+                  {dateLabel(transactionDetail.date)} ·{" "}
+                  {transactionDetail.method}
+                </p>
+                {transactionDetail.reference && (
+                  <p>{transactionDetail.reference}</p>
+                )}
+                <button
+                  className="btn secondary"
+                  onClick={() => {
+                    const id = transactionDetail.customer_id;
+                    closeModal();
+                    go("Ledger");
+                    setLedgerCustomer(id ?? "");
+                  }}
+                >
+                  View customer balance
+                </button>
+              </>
+            )}
+          </div>
+        </ModalShell>
+      )}
       {modal === "expense" && (
         <ModalShell
           title={expenseEdit ? "Edit this expense" : "Record an expense"}
           suspended={!!confirming}
           onClose={closeModal}
         >
-          <ExpenseForm
-            expense={expenseEdit}
-            draft={expenseDraft}
-            onDraftChange={setExpenseDraft}
-            recent={
-              demo
-                ? [...data.expenses].reverse()
-                : recentExpenses.data?.owner === session?.user.id
-                  ? recentExpenses.data?.rows
-                  : []
-            }
-            busy={busy}
-            onDelete={
-              expenseEdit
-                ? () => setConfirming({ kind: "expense", expense: expenseEdit })
-                : undefined
-            }
-            onSave={async (expenses, keepOpen) => {
-              const ok = await act(
-                async () => {
-                  if (demo)
-                    setData((d) => ({
-                      ...d,
-                      expenses: [
-                        ...d.expenses.filter(
-                          (x) => !expenses.some((e) => e.id === x.id),
-                        ),
-                        ...expenses,
-                      ],
-                    }));
-                  else {
-                    await api.saveExpenses(expenses);
-                    await sync();
-                  }
-                },
-                expenseEdit
-                  ? "Expense updated"
-                  : expenses.length === 1
-                    ? "Expense recorded"
-                    : `${expenses.length} expenses recorded`,
-              );
-              if (ok) {
-                if (!expenseEdit) setExpenseDraft([]);
-                if (!keepOpen) closeModal();
+          {!expenseEdit && !expenseDraftState.ready ? (
+            <p className="form-body" role="status">
+              Recovering your expense draft...
+            </p>
+          ) : (
+            <ExpenseForm
+              expense={expenseEdit}
+              draft={expenseDraft}
+              onDraftChange={setExpenseDraft}
+              draftStatus={
+                expenseDraftState.error ||
+                (demo
+                  ? "Demo drafts last until you exit or reload."
+                  : expenseDraftState.saving
+                    ? "Saving draft on this device..."
+                    : expenseDraft.length
+                      ? "Draft saved on this device. You can close the app and return later."
+                      : "Unfinished entries are saved on this device as you type.")
               }
-              return !!ok;
-            }}
-          />
+              recent={
+                demo
+                  ? [...data.expenses].reverse()
+                  : recentExpenses.data?.owner === session?.user.id
+                    ? recentExpenses.data?.rows
+                    : []
+              }
+              busy={busy}
+              onDelete={
+                expenseEdit
+                  ? () =>
+                      setConfirming({ kind: "expense", expense: expenseEdit })
+                  : undefined
+              }
+              onSave={async (expenses, keepOpen) => {
+                const ok = await act(
+                  async () => {
+                    if (demo)
+                      setData((d) => ({
+                        ...d,
+                        expenses: expenseEdit
+                          ? [
+                              ...d.expenses.filter(
+                                (x) => !expenses.some((e) => e.id === x.id),
+                              ),
+                              ...expenses,
+                            ]
+                          : [
+                              ...d.expenses,
+                              ...expenses.filter(
+                                (e) => !d.expenses.some((x) => x.id === e.id),
+                              ),
+                            ],
+                      }));
+                    else {
+                      await api.saveExpenses(expenses, {
+                        replace: !!expenseEdit,
+                      });
+                      await sync();
+                    }
+                  },
+                  expenseEdit
+                    ? "Expense updated"
+                    : expenses.length === 1
+                      ? "Expense recorded"
+                      : `${expenses.length} expenses recorded`,
+                );
+                if (ok) {
+                  if (!expenseEdit) setExpenseDraft([]);
+                  if (!keepOpen) closeModal();
+                }
+                return !!ok;
+              }}
+            />
+          )}
           {error && (
             <WriteError
               error={error}
@@ -1527,17 +1904,29 @@ export default function App() {
           suspended={customerOverInvoice || !!confirming}
           onClose={closeModal}
         >
-          {currentInvoice && !editing ? (
+          {currentInvoice && !editing && !invoicePaymentsReady ? (
+            <div className="form-body" role="status">
+              {invoicePaymentQuery.error || "Loading payment history..."}
+              {invoicePaymentQuery.error && (
+                <button
+                  className="btn secondary"
+                  onClick={invoicePaymentQuery.reload}
+                >
+                  Retry payment history
+                </button>
+              )}
+            </div>
+          ) : currentInvoice && !editing ? (
             <>
               <div className="print-toolbar">
                 <span
-                  className={`badge ${status(currentInvoice, data.payments).toLowerCase()}`}
+                  className={`badge ${status(currentInvoice, invoicePayments).toLowerCase()}`}
                 >
-                  {status(currentInvoice, data.payments)}
+                  {status(currentInvoice, invoicePayments)}
                 </span>
                 <div className="button-row">
                   {!currentInvoice.voided &&
-                    balance(currentInvoice, data.payments) > 0 && (
+                    balance(currentInvoice, invoicePayments) > 0 && (
                       <button
                         type="button"
                         className="btn primary"
@@ -1566,7 +1955,7 @@ export default function App() {
                     <Copy size={16} />
                     Invoice again
                   </button>
-                  {canEditInvoice(currentInvoice, data.payments) && (
+                  {canEditInvoice(currentInvoice, invoicePayments) && (
                     <button
                       type="button"
                       className="btn secondary"
@@ -1582,7 +1971,7 @@ export default function App() {
                     </button>
                   )}
                   {!currentInvoice.voided &&
-                    paid(currentInvoice, data.payments) === 0 && (
+                    paid(currentInvoice, invoicePayments) === 0 && (
                       <button
                         className="btn danger"
                         disabled={busy}
@@ -1596,7 +1985,7 @@ export default function App() {
                         Void
                       </button>
                     )}
-                  {canDeleteInvoice(currentInvoice, data.payments) && (
+                  {canDeleteInvoice(currentInvoice, invoicePayments) && (
                     <button
                       className="btn danger"
                       disabled={busy}
@@ -1616,13 +2005,14 @@ export default function App() {
               {paymentOpen && (
                 <PaymentForm
                   invoice={currentInvoice}
-                  payments={data.payments}
-                  busy={busy}
+                  payments={invoicePayments}
+                  busy={busy || invoicePaymentsStale}
                   onSave={async (payment) => {
                     const ok = await act(async () => {
                       if (
                         payment.amount <= 0 ||
-                        payment.amount > balance(currentInvoice, data.payments)
+                        payment.amount >
+                          balance(currentInvoice, invoicePayments)
                       )
                         throw new Error(
                           "Payment must be positive and no greater than the balance.",
@@ -1630,7 +2020,11 @@ export default function App() {
                       if (demo)
                         setData((d) => ({
                           ...d,
-                          payments: [...d.payments, payment],
+                          // A second Enter before busy renders must not pay twice.
+                          payments: [
+                            ...d.payments.filter((p) => p.id !== payment.id),
+                            payment,
+                          ],
                         }));
                       else {
                         await api.recordPayment(payment);
@@ -1654,16 +2048,16 @@ export default function App() {
                 <InvoicePrint
                   invoice={currentInvoice}
                   business={data.business}
-                  payments={data.payments}
+                  payments={invoicePayments}
                   mono={mono}
                 />
               </div>
-              {data.payments.some(
+              {invoicePayments.some(
                 (p) => p.invoice_id === currentInvoice.id,
               ) && (
                 <div className="payment-history">
                   <h3>Payment history</h3>
-                  {data.payments
+                  {invoicePayments
                     .filter((p) => p.invoice_id === currentInvoice.id)
                     .map((p) => (
                       <div key={p.id}>
@@ -1686,6 +2080,13 @@ export default function App() {
                 // afterwards.
                 key={editing ? `edit-${currentInvoice?.id}` : "new"}
                 data={data}
+                recentInvoices={
+                  demo
+                    ? [...data.invoices].reverse()
+                    : recentInvoices.data?.owner === session?.user.id
+                      ? recentInvoices.data?.rows
+                      : []
+                }
                 busy={busy}
                 template={template}
                 invoice={editing ? currentInvoice : undefined}

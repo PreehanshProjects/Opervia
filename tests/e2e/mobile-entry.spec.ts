@@ -14,13 +14,15 @@ async function nav(page: Page, name: string) {
       .getByRole("button", { name: "Transactions" })
       .click();
     await page
-      .getByRole("button", { name: "Customer ledger", exact: true })
+      .getByRole("button", { name: "Customer balances", exact: true })
       .click();
     return;
   }
   await page
     .locator(mobile ? ".bottom-nav" : ".sidebar nav")
-    .getByRole("button", { name: new RegExp(`^${name}`) })
+    .getByRole("button", {
+      name: new RegExp(`^${name === "Ledger" ? "Customer balances" : name}`),
+    })
     .click();
 }
 
@@ -70,7 +72,7 @@ test("batch expenses keep unfinished work, duplicate, total precisely, and save 
   await expect(dialog.getByLabel("Amount (MUR)")).toHaveValue("10.1");
   await dialog.getByLabel("Description", { exact: true }).fill("Next receipt");
   await dialog.getByRole("button", { name: "Save & add more" }).click();
-  await expect(dialog.getByRole("status")).toContainText(
+  await expect(dialog.locator(".success")).toContainText(
     "Ready for the next one",
   );
   await expect(dialog.getByLabel("Description", { exact: true })).toHaveValue(
@@ -243,6 +245,10 @@ test("customer entry protects edits and opening-balance payments stay easy to re
   await page.getByRole("button", { name: "Add customer", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Customer name").fill("Mobile balance customer");
+  await dialog
+    .locator("summary")
+    .filter({ hasText: "Opening balance" })
+    .click();
   await dialog.getByLabel("Amount owed (MUR)").fill("1200");
   await dialog.getByRole("button", { name: "Close dialog" }).click();
   await page.getByRole("button", { name: "Keep editing", exact: true }).click();

@@ -27,6 +27,8 @@ export function useQuery<T>(
     }
     const mine = ++generation.current;
     setLoading(true);
+    // A new key is a new question; the old one's error does not apply to it.
+    setError("");
     runRef
       .current()
       .then((next) => {
@@ -41,6 +43,9 @@ export function useQuery<T>(
       .finally(() => {
         if (mine === generation.current) setLoading(false);
       });
+    return () => {
+      generation.current++;
+    };
   }, [key, enabled]);
 
   /** Re-runs the current query, e.g. after a write. */

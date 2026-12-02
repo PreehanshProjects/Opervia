@@ -69,7 +69,7 @@ test("A4 blank and completed invoices produce printable PDFs", async ({
   // has to survive the same A4 test — including a fully filled-in business.
   await page
     .locator(".sidebar nav")
-    .getByRole("button", { name: /^Ledger/ })
+    .getByRole("button", { name: /^Customer balances/ })
     .click();
   await page
     .getByRole("combobox", { name: "View customer" })

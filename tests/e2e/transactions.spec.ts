@@ -28,7 +28,7 @@ test("all transactions combines income and expenses with invoice references and 
   await expect(rows.nth(0)).toContainText("+Rs 500.00");
   await expect(rows.nth(1)).toContainText("Delivery fuel");
   await expect(rows.nth(1)).toContainText("−Rs 650.00");
-  await expect(rows.nth(1).locator("td").last()).toHaveText("-Rs 150.00");
+  await expect(rows.nth(1).locator("td").last()).toHaveText("−Rs 150.00");
   await expect(rows.nth(2)).toContainText("OP-1002");
   await expect(rows.nth(2).locator("td").last()).toHaveText("Rs 1,050.00");
   await expect(table).not.toContainText("OP-1003"); // Unpaid invoices are not income.
@@ -56,10 +56,11 @@ test("all transactions combines income and expenses with invoice references and 
   expect(csv).toContain("Delivery fuel");
   expect(csv).not.toContain("OP-1003");
   await page
-    .getByRole("button", { name: "Customer ledger", exact: true })
+    .locator(".transactions-actions")
+    .getByRole("button", { name: "Customer balances", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Your customer ledger." }),
+    page.getByRole("heading", { name: "Customer balances." }),
   ).toBeVisible();
   await page
     .getByRole("combobox", { name: "View customer" })

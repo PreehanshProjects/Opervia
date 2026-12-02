@@ -30,7 +30,7 @@ test("customer, fractional invoice, settlement, ledger and print workflow", asyn
           .getByRole("button", { name: "Transactions" })
           .click();
         await page
-          .getByRole("button", { name: "Customer ledger", exact: true })
+          .getByRole("button", { name: "Customer balances", exact: true })
           .click();
         return;
       }
@@ -40,13 +40,19 @@ test("customer, fractional invoice, settlement, ledger and print workflow", asyn
       }
       await page
         .locator(".bottom-nav")
-        .getByRole("button", { name: new RegExp(`^${name}`) })
+        .getByRole("button", {
+          name: new RegExp(
+            `^${name === "Ledger" ? "Customer balances" : name}`,
+          ),
+        })
         .click();
       return;
     }
     await page
       .locator(".sidebar nav")
-      .getByRole("button", { name: new RegExp(`^${name}`) })
+      .getByRole("button", {
+        name: new RegExp(`^${name === "Ledger" ? "Customer balances" : name}`),
+      })
       .click();
   };
   await nav("Settings");
@@ -72,6 +78,10 @@ test("customer, fractional invoice, settlement, ledger and print workflow", asyn
   await page.getByRole("button", { name: "Add customer", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Customer name").fill("Test Restaurant");
+  await dialog
+    .locator("summary")
+    .filter({ hasText: "Contact & business details" })
+    .click();
   await dialog.getByLabel("Address", { exact: true }).fill("Port Louis");
   await dialog.getByRole("button", { name: "Save customer" }).click();
   await expect(dialog).not.toBeVisible();
@@ -84,6 +94,9 @@ test("customer, fractional invoice, settlement, ledger and print workflow", asyn
   await dialog.getByLabel("Item 1 quantity").fill("0.125");
   await dialog.getByLabel("Item 1 price").fill("60.04");
   await dialog.getByLabel("Item 1 unit").selectOption("kg");
+  // On a phone the rarely used extras fold away until asked for.
+  if (testInfo.project.name === "mobile")
+    await dialog.locator(".invoice-extras > summary").click();
   await dialog.getByLabel("Tax rate (%)").fill("15");
   await dialog.getByLabel("Deposit received").fill("2");
   await dialog
@@ -121,48 +134,23 @@ test("customer, fractional invoice, settlement, ledger and print workflow", asyn
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV" }).click();
   expect((await download).suggestedFilename()).toBe("opervia-ledger.csv");
-  // The cash book is the other reading of the same book: money that actually
-  // moved. The demo's own "Delivery fuel" expense proves the difference —
-  // absent from a receivables ledger, present here.
+  // Transactions is the single history of money received and spent.
   await expect(page.getByText("Delivery fuel")).toHaveCount(0);
-  await page.getByRole("button", { name: "Cash book" }).click();
-  await expect(page.locator(".ledger-summary span")).toHaveText(
-    "NET CASH MOVEMENT",
-  );
-  // Expenses belong to no customer, so there is nothing to scope the book by.
-  await expect(
-    page.getByRole("combobox", { name: "View customer" }),
-  ).toHaveCount(0);
+  await nav("Transactions");
   const expenseRow = page.locator("tbody tr", { hasText: "Delivery fuel" });
   await expect(expenseRow).toHaveCount(1);
-  // The category is the entry, the description its second line — as on Expenses.
   await expect(expenseRow).toContainText("Transport");
-  await page.screenshot({
-    path: `test-results/${testInfo.project.name}-cash-book.png`,
-    fullPage: true,
-  });
   const cashCsv = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV" }).click();
-  expect((await cashCsv).suggestedFilename()).toBe("opervia-cash-book.csv");
-  // Search reaches the second line of an entry — "fuel" lives in the expense
-  // description, not in the category shown as the entry — and the figures
-  // narrow with it rather than describing the unfiltered book.
-  const figures = page.locator(".ledger-figures dd");
-  const entries = await figures.nth(2).innerText();
-  const moneyIn = await figures.nth(0).innerText();
-  expect(moneyIn).not.toBe("Rs 0.00");
-  await page
-    .getByRole("textbox", { name: "Search the cash book" })
-    .fill("fuel");
+  expect((await cashCsv).suggestedFilename()).toBe("opervia-transactions.csv");
+  const figures = page.locator(".transaction-stats .stat-card > strong");
+  const moneyIn = await figures.first().innerText();
+  await page.getByRole("textbox", { name: "Search transactions" }).fill("fuel");
   await expect(page.locator("tbody tr")).toHaveCount(1);
-  await expect(figures.nth(2)).toHaveText("1");
-  // Only an expense matched, so nothing came in over that set.
-  await expect(figures.nth(0)).toHaveText("Rs 0.00");
+  await expect(figures.first()).toHaveText("Rs 0.00");
   await page.getByRole("button", { name: "Clear filter", exact: true }).click();
-  await expect(figures.nth(2)).toHaveText(entries);
-  await expect(figures.nth(0)).toHaveText(moneyIn);
-  // And back: the expense leaves again, and the customer filter returns.
-  await page.getByRole("button", { name: "Customer account" }).click();
+  await expect(figures.first()).toHaveText(moneyIn);
+  await nav("Ledger");
   await expect(page.getByText("Delivery fuel")).toHaveCount(0);
   await expect(
     page.getByRole("combobox", { name: "View customer" }),
@@ -231,7 +219,9 @@ test("a customer with no invoices can be deleted; one with invoices cannot", asy
       .locator(
         testInfo.project.name === "mobile" ? ".bottom-nav" : ".sidebar nav",
       )
-      .getByRole("button", { name: new RegExp(`^${name}`) })
+      .getByRole("button", {
+        name: new RegExp(`^${name === "Ledger" ? "Customer balances" : name}`),
+      })
       .click();
 
   await nav("Customers");

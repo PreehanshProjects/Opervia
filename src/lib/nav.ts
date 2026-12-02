@@ -17,7 +17,14 @@ export type Page =
   | "Expenses"
   | "Settings";
 export type Modal =
-  "invoice" | "customer" | "expense" | "blank" | "statement" | null;
+  | "receive"
+  | "transaction"
+  | "invoice"
+  | "customer"
+  | "expense"
+  | "blank"
+  | "statement"
+  | null;
 
 export const nav = [
   { name: "Overview", icon: LayoutDashboard },
@@ -34,3 +41,6 @@ export const nav = [
 export const mobileNav = nav.filter(
   (n) => n.name !== "Settings" && n.name !== "Ledger",
 );
+
+export const pageLabel = (page: Page) =>
+  page === "Ledger" ? "Customer balances" : page;

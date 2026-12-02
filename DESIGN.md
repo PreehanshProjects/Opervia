@@ -290,6 +290,22 @@ Feedback colors sit apart from status: **Error** (`#a44832` on `#fff0ed`), **Suc
 
 **The Equal Surfaces Rule.** Phone and desktop are both primary. A layout is not finished when it merely survives at 390px — it has to be as fast there.
 
+### Phones (≤760px)
+
+The phone layout lives in one block at the end of `styles.css` ("Phones, reconsidered"). Its job is the paper book's density: a screen of records, not of chrome.
+
+- **Shell.** A 52px sticky bar carries the trading name, and swaps to the page name once the heading scrolls away. The demo banner is one line. Page titles are 24px with their one action beside them; taglines stay on desktop.
+- **Phone type ramp.** 11px micro labels · 13px meta lines · 15px row titles and row amounts · 22px a running total · 24px page title · 30px the one hero figure. Inputs stay at 16px so iOS never zooms.
+- **Overview.** One featured balance, then the other three figures as a single joined strip, then four quick actions (New invoice, Receive payment, Add expense, Blank invoice). The overdue nudge appears only when something is overdue.
+
+**The Two-Line Row Rule.** Every list record is two lines: what and how much, then when and its state. The row's own open button stretches over the row, so the whole row is the target and the chevron still shows where it leads. Empty money columns are dropped, never shown as a dash.
+
+**The Once On Screen Rule.** Each action appears once at any width. When a phone surface adds a better-placed control (a quick-action tile, the footer's Add item), the control it replaces stands down at that width.
+
+**The Labels-Inside Rule.** Line entry (invoice lines, expense entries) uses boxed fields with the label riding inside the box, so a row of quantity, unit and price costs one field height. Each box stays at least 44px wide down to 320px.
+
+**The Thumb Footer Rule.** A form that builds a list keeps its running total and its two moves — add another, or finish — pinned in the footer, where the thumb already is.
+
 ## Elevation & Depth
 
 **This system is flat by default, and borders do the work.** Separation comes from a 1px `#e5e9e2` hairline and from tonal steps between Paper, Surface, and Sunken Surface. Cards do not float. Panels do not lift on hover. The overwhelming majority of the interface has no `box-shadow` at all.

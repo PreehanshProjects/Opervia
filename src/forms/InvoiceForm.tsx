@@ -4,13 +4,14 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { ArrowRight, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, History, Plus, Trash2 } from "lucide-react";
 import NumberField from "../components/NumberField";
 import {
   clearRescuedDraft,
   readRescuedDraft,
   saveRescuedDraft,
 } from "../lib/draft";
+import { PHONE, useMediaQuery } from "../lib/useMediaQuery";
 import {
   lineTotal,
   money,
@@ -42,6 +43,7 @@ const toInput = (invoice: Invoice): InvoiceInput => ({
 
 export default function InvoiceForm({
   data,
+  recentInvoices = [],
   busy,
   onSave,
   onAddCustomer,
@@ -52,6 +54,8 @@ export default function InvoiceForm({
   onCancel,
 }: {
   data: Data;
+  /** Newest first. Typing a description billed before recalls its unit and price. */
+  recentInvoices?: Invoice[];
   busy: boolean;
   onSave: (i: InvoiceInput) => Promise<boolean>;
   onAddCustomer: () => void;
@@ -84,6 +88,22 @@ export default function InvoiceForm({
       method: "Cash",
     },
   );
+  // Items carry no id of their own. These keys follow each row through removals
+  // so React (and the browser's open/closed state) never shifts onto a neighbour.
+  const itemKeys = useRef<string[]>([]);
+  while (itemKeys.current.length < input.items.length)
+    itemKeys.current.push(crypto.randomUUID());
+  itemKeys.current.length = input.items.length;
+  // Open sections are tracked here, not derived from the field: emptying the
+  // field while typing must not collapse it.
+  const [openSections, setOpenSections] = useState(
+    () =>
+      new Set(
+        input.items.flatMap((item, i) =>
+          item.section ? [itemKeys.current[i]] : [],
+        ),
+      ),
+  );
   const [restored, setRestored] = useState(!!opened && !template && !editing);
   const copied = !!template;
   const [customerQuery, setCustomerQuery] = useState(
@@ -94,6 +114,15 @@ export default function InvoiceForm({
   const [error, setError] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const sums = totals(input.items, input.tax_rate);
+  // On a phone the form is a full-screen sheet: the total and "Add item" live
+  // in the thumb-reach footer, and the rarely used extras fold away.
+  const phone = useMediaQuery(PHONE);
+  const extrasSet =
+    !!input.notes.trim() ||
+    input.deposit > 0 ||
+    input.tax_rate > 0 ||
+    input.method !== "Cash";
+  const [extrasOpen, setExtrasOpen] = useState(extrasSet);
   // A customer added from the stacked dialog is selected here on return.
   useEffect(() => {
     if (!presetCustomer) return;
@@ -116,8 +145,8 @@ export default function InvoiceForm({
   // description that matches brings back its unit and price.
   const priorItems = (() => {
     const seen = new Map<string, Item>();
-    for (let n = data.invoices.length - 1; n >= 0; n--)
-      for (const item of data.invoices[n].items) {
+    for (const invoice of recentInvoices)
+      for (const item of invoice.items) {
         const key = item.description.trim().toLowerCase();
         if (key && !seen.has(key)) seen.set(key, item);
       }
@@ -150,9 +179,44 @@ export default function InvoiceForm({
     price: 0,
     section: "",
   };
+  // A paper invoice groups lines under a section, written once and carried
+  // down the page. A new line does the same.
+  const nextBlank = (): Item => ({
+    ...blankItem,
+    section: input.items.at(-1)?.section ?? "",
+  });
+  function focusField(row: number, field: string) {
+    requestAnimationFrame(() => {
+      const el = formRef.current
+        ?.querySelectorAll<HTMLElement>(".item-row")
+        [row]?.querySelector<HTMLInputElement>(`[data-field="${field}"]`);
+      el?.focus();
+      if (field !== "description") el?.select();
+    });
+  }
+  /** One tap on something billed before: its unit and price, ready for a quantity. */
+  function addFromHistory(prior: Item) {
+    const last = input.items.at(-1)!;
+    const reuse = !last.description.trim() && !last.price;
+    if (!reuse && input.items.length >= 100) return;
+    const next: Item = {
+      ...nextBlank(),
+      description: prior.description,
+      unit: prior.unit,
+      price: prior.price,
+    };
+    const row = reuse ? input.items.length - 1 : input.items.length;
+    setInput({
+      ...input,
+      items: reuse
+        ? [...input.items.slice(0, -1), next]
+        : [...input.items, next],
+    });
+    focusField(row, "quantity");
+  }
   function addItem() {
     if (input.items.length >= 100) return;
-    setInput({ ...input, items: [...input.items, blankItem] });
+    setInput({ ...input, items: [...input.items, nextBlank()] });
     // Focus the new row's description once React has painted it.
     requestAnimationFrame(() => {
       formRef.current
@@ -176,12 +240,94 @@ export default function InvoiceForm({
     ];
     const row = rows.findIndex((el) => el.contains(target));
     if (row === -1) return;
+    // The phone keyboard's Next key arrives as Enter. It walks the line the way
+    // a hand fills it in — what, how many, at what price — then starts the next.
+    const field = target.dataset.field;
+    if (field === "description") return focusField(row, "quantity");
+    if (field === "quantity") return focusField(row, "price");
     if (row === rows.length - 1) addItem();
-    else
-      rows[row + 1]
-        ?.querySelector<HTMLInputElement>(".item-description input")
-        ?.focus();
+    else focusField(row + 1, "description");
   }
+  const postingNote = editing
+    ? "Saving replaces what is on the ledger for this invoice. Reprint it afterwards if it has already been sent."
+    : "Creating an invoice posts it to the ledger. Check your details before saving.";
+  const extrasHint =
+    [
+      input.tax_rate > 0 && `Tax ${input.tax_rate}%`,
+      input.deposit > 0 && `Deposit ${money(input.deposit)}`,
+      input.method !== "Cash" && input.method,
+      input.notes.trim() && "Note added",
+    ]
+      .filter(Boolean)
+      .join(" · ") || "Optional";
+  const quickItems = [...priorItems.values()].slice(0, 12);
+  const bottom = (
+    <div className="invoice-form-bottom">
+      <div>
+        <label>
+          Notes
+          <textarea
+            rows={3}
+            maxLength={2000}
+            placeholder="A note for your customer…"
+            value={input.notes}
+            onChange={(e) => setInput({ ...input, notes: e.target.value })}
+          />
+        </label>
+        <div className="form-grid">
+          <label>
+            Deposit received
+            <NumberField
+              min="0"
+              max={sums.total}
+              step="0.01"
+              value={input.deposit}
+              onValue={(n) => setInput({ ...input, deposit: n })}
+            />
+          </label>
+          <label>
+            Payment method
+            <select
+              value={input.method}
+              onChange={(e) => setInput({ ...input, method: e.target.value })}
+            >
+              {["Cash", "Bank transfer", "Card", "Cheque", "Other"].map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </div>
+      <div className="invoice-summary">
+        <p>
+          <span>Subtotal</span>
+          <b>{money(sums.subtotal)}</b>
+        </p>
+        <label>
+          Tax rate (%)
+          <NumberField
+            min="0"
+            max="100"
+            step="0.01"
+            value={input.tax_rate}
+            onValue={(n) => setInput({ ...input, tax_rate: n })}
+          />
+        </label>
+        <p>
+          <span>Tax</span>
+          <b>{money(sums.tax)}</b>
+        </p>
+        <p className="total-line">
+          <span>Total</span>
+          <strong>{money(sums.total)}</strong>
+        </p>
+        <p>
+          <span>Balance after deposit</span>
+          <b>{money(roundMoney(sums.total - input.deposit))}</b>
+        </p>
+      </div>
+    </div>
+  );
   return (
     <form
       ref={formRef}
@@ -239,6 +385,8 @@ export default function InvoiceForm({
             onClick={() => {
               clearRescuedDraft();
               setRestored(false);
+              itemKeys.current = [];
+              setOpenSections(new Set());
               setInput({
                 id: crypto.randomUUID(),
                 customer_id: "",
@@ -356,7 +504,7 @@ export default function InvoiceForm({
       </datalist>
       <div className="item-list">
         {input.items.map((item, i) => (
-          <div className="item-row" key={i}>
+          <div className="item-row" key={itemKeys.current[i]}>
             <div className="mobile-item-heading">
               <span className="entry-number">{i + 1}</span>
               <b>Item {i + 1}</b>
@@ -369,6 +517,9 @@ export default function InvoiceForm({
                 maxLength={500}
                 list="prior-items"
                 placeholder="e.g. Roma tomatoes"
+                data-field="description"
+                enterKeyHint="next"
+                autoComplete="off"
                 value={item.description}
                 onChange={(e) => {
                   changeItem(i, "description", e.target.value);
@@ -381,6 +532,8 @@ export default function InvoiceForm({
               Qty
               <NumberField
                 aria-label={`Item ${i + 1} quantity`}
+                data-field="quantity"
+                enterKeyHint="next"
                 min="0.001"
                 max="1000000"
                 step="0.001"
@@ -414,6 +567,8 @@ export default function InvoiceForm({
               Price / {item.unit}
               <NumberField
                 aria-label={`Item ${i + 1} price per ${item.unit}`}
+                data-field="price"
+                enterKeyHint="next"
                 min="0"
                 max="100000000"
                 step="0.01"
@@ -422,16 +577,41 @@ export default function InvoiceForm({
                 onValue={(n) => changeItem(i, "price", n)}
               />
             </label>
-            <label className="item-section">
-              Section
+            <details
+              className="item-section optional-fields"
+              open={openSections.has(itemKeys.current[i])}
+              onToggle={(e) => {
+                const key = itemKeys.current[i];
+                const open = e.currentTarget.open;
+                setOpenSections((current) => {
+                  if (current.has(key) === open) return current;
+                  const next = new Set(current);
+                  if (open) next.add(key);
+                  else next.delete(key);
+                  return next;
+                });
+              }}
+            >
+              <summary>
+                Section{" "}
+                {item.section ? (
+                  <span>{item.section}</span>
+                ) : (
+                  <span className="optional-hint">Optional</span>
+                )}
+              </summary>
+              <label className="sr-only" htmlFor={`section-${i}`}>
+                Section
+              </label>
               <input
+                id={`section-${i}`}
                 aria-label={`Item ${i + 1} section`}
                 maxLength={100}
                 placeholder="Optional"
                 value={item.section}
                 onChange={(e) => changeItem(i, "section", e.target.value)}
               />
-            </label>
+            </details>
             <div className="item-total">
               <span>Amount</span>
               <b>{money(lineTotal(item))}</b>
@@ -441,107 +621,103 @@ export default function InvoiceForm({
               disabled={input.items.length === 1}
               aria-label={`Remove item ${i + 1}`}
               className="icon-button"
-              onClick={() =>
+              onClick={() => {
+                itemKeys.current.splice(i, 1);
                 setInput({
                   ...input,
                   items: input.items.filter((_, j) => j !== i),
-                })
-              }
+                });
+              }}
             >
               <Trash2 size={16} />
             </button>
           </div>
         ))}
       </div>
-      <button
-        type="button"
-        className="btn secondary"
-        disabled={input.items.length >= 100}
-        onClick={addItem}
-      >
-        <Plus size={15} />
-        Add item
-        <small className="key-hint">Enter</small>
-      </button>
-      <div className="invoice-form-bottom">
-        <div>
-          <label>
-            Notes
-            <textarea
-              rows={3}
-              maxLength={2000}
-              placeholder="A note for your customer…"
-              value={input.notes}
-              onChange={(e) => setInput({ ...input, notes: e.target.value })}
-            />
-          </label>
-          <div className="form-grid">
-            <label>
-              Deposit received
-              <NumberField
-                min="0"
-                max={sums.total}
-                step="0.01"
-                value={input.deposit}
-                onValue={(n) => setInput({ ...input, deposit: n })}
-              />
-            </label>
-            <label>
-              Payment method
-              <select
-                value={input.method}
-                onChange={(e) => setInput({ ...input, method: e.target.value })}
+      {/* Most of a trade invoice is lines billed before: one tap brings back the
+          description, unit and price, and leaves the cursor on the quantity. */}
+      {quickItems.length > 0 && (
+        <div className="billed-before">
+          <span>
+            <History size={14} />
+            Billed before
+          </span>
+          <div className="billed-chips">
+            {quickItems.map((item) => (
+              <button
+                type="button"
+                key={item.description}
+                className="billed-chip"
+                aria-label={`Add ${item.description}, ${money(item.price)} per ${item.unit}`}
+                disabled={input.items.length >= 100}
+                onClick={() => addFromHistory(item)}
               >
-                {["Cash", "Bank transfer", "Card", "Cheque", "Other"].map(
-                  (m) => (
-                    <option key={m}>{m}</option>
-                  ),
-                )}
-              </select>
-            </label>
+                <Plus size={13} />
+                <b>{item.description}</b>
+                <small>
+                  {money(item.price)}/{item.unit}
+                </small>
+              </button>
+            ))}
           </div>
         </div>
-        <div className="invoice-summary">
-          <p>
-            <span>Subtotal</span>
-            <b>{money(sums.subtotal)}</b>
-          </p>
-          <label>
-            Tax rate (%)
-            <NumberField
-              min="0"
-              max="100"
-              step="0.01"
-              value={input.tax_rate}
-              onValue={(n) => setInput({ ...input, tax_rate: n })}
-            />
-          </label>
-          <p>
-            <span>Tax</span>
-            <b>{money(sums.tax)}</b>
-          </p>
-          <p className="total-line">
-            <span>Total</span>
-            <strong>{money(sums.total)}</strong>
-          </p>
-          <p>
-            <span>Balance after deposit</span>
-            <b>{money(roundMoney(sums.total - input.deposit))}</b>
-          </p>
-        </div>
-      </div>
+      )}
+      {!phone && (
+        <button
+          type="button"
+          className="btn secondary"
+          disabled={input.items.length >= 100}
+          onClick={addItem}
+        >
+          <Plus size={15} />
+          Add item
+          <small className="key-hint">Enter</small>
+        </button>
+      )}
+      {phone ? (
+        <details
+          className="invoice-extras optional-fields"
+          open={extrasOpen}
+          onToggle={(e) => setExtrasOpen(e.currentTarget.open)}
+        >
+          <summary>
+            Notes, deposit & tax <span>{extrasHint}</span>
+          </summary>
+          {bottom}
+        </details>
+      ) : (
+        bottom
+      )}
+      {phone && <p className="form-note">{postingNote}</p>}
       {error && (
         <div className="error" role="alert">
           {error}
         </div>
       )}
-      <div className="form-footer">
-        <p>
-          {editing
-            ? "Saving replaces what is on the ledger for this invoice. Reprint it afterwards if it has already been sent."
-            : "Creating an invoice posts it to the ledger. Check your details before saving."}
-        </p>
+      <div className="form-footer invoice-footer">
+        {phone ? (
+          <div className="footer-summary" aria-live="polite">
+            <span>
+              {input.items.length} {input.items.length === 1 ? "item" : "items"}{" "}
+              · Total
+            </span>
+            <strong>{money(sums.total)}</strong>
+          </div>
+        ) : (
+          <p>{postingNote}</p>
+        )}
         <div className="button-row">
+          {phone && (
+            <button
+              type="button"
+              className="btn secondary footer-add"
+              disabled={input.items.length >= 100}
+              onClick={addItem}
+            >
+              <Plus size={16} />
+              Add item
+            </button>
+          )}
           {editing && onCancel && (
             <button
               type="button"
