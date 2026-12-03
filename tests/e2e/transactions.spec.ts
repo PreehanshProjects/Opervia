@@ -1,17 +1,11 @@
 ﻿import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { goTo } from "./nav";
 
 async function openTransactions(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Explore the demo" }).click();
-  const navigation = page.locator(
-    (page.viewportSize()?.width ?? 1280) <= 760
-      ? ".bottom-nav"
-      : ".sidebar nav",
-  );
-  await navigation
-    .getByRole("button", { name: "Transactions", exact: true })
-    .click();
+  await goTo(page, "Transactions");
 }
 
 test("all transactions combines income and expenses with invoice references and correct totals", async ({
@@ -55,20 +49,15 @@ test("all transactions combines income and expenses with invoice references and 
   expect(csv).toContain("OP-1001");
   expect(csv).toContain("Delivery fuel");
   expect(csv).not.toContain("OP-1003");
-  await page
-    .locator(".transactions-actions")
-    .getByRole("button", { name: "Customer balances", exact: true })
-    .click();
+  // Balances live with the customers now, not beside the money.
+  await goTo(page, "Ledger");
   await expect(
     page.getByRole("heading", { name: "Customer balances." }),
   ).toBeVisible();
   await page
     .getByRole("combobox", { name: "View customer" })
     .selectOption({ index: 1 });
-  await page
-    .locator(info.project.name === "mobile" ? ".bottom-nav" : ".sidebar nav")
-    .getByRole("button", { name: "Transactions", exact: true })
-    .click();
+  await goTo(page, "Transactions");
   await expect(rows).toHaveCount(3); // Customer scoping must never remove business expenses.
   await expect(totals).toContainText("Rs 1,050.00");
 });

@@ -267,7 +267,7 @@ Feedback colors sit apart from status: **Error** (`#a44832` on `#fff0ed`), **Suc
 
 ## Layout
 
-**Shell.** A fixed 246px left sidebar and a fluid main column (`margin-left: 246px`). The sidebar carries the brand, a workspace card, the six-item nav, a note block pinned to the bottom with `margin-top: auto`, and a footer row. The main column is a 78px topbar (breadcrumb left, connection status and avatar right) over a content area padded 37px and capped at 1550px.
+**Shell.** A fixed 246px left sidebar and a fluid main column (`margin-left: 246px`). The sidebar carries the brand, a workspace card, the five-item nav (Home, Invoices, Customers, Money, Settings), a note block pinned to the bottom with `margin-top: auto`, and a footer row. The main column is a 78px topbar (breadcrumb left, connection status and avatar right) over a content area padded 37px and capped at 1550px.
 
 **Content grids.**
 - Overview: a 4-column stat grid (`repeat(4, minmax(0, 1fr))`, 16px gap) above a two-column `minmax(0, 1fr) 274px` split — main panel and a right stack of the collect card and quick actions.
@@ -389,10 +389,12 @@ Two distinct components, not one component reflowed. Above 760px the sidebar is 
 - **Count chip:** Right-aligned, `#e0e8d5` ground, `#4b6640` text, 10px, 5px radius. Counts unvoided invoices only.
 
 **Bottom bar (mobile, ≤760px)**
-- A fixed five-column grid pinned to the bottom on a translucent white ground (`#fffffff2`) with `backdrop-filter: blur(16px) saturate(1.5)`, a hairline top border, and a green-black upward shadow. Bottom padding adds `env(safe-area-inset-bottom)` so the home indicator never crowds it.
+- A fixed four-column grid pinned to the bottom on a translucent white ground (`#fffffff2`) with `backdrop-filter: blur(16px) saturate(1.5)`, a hairline top border, and a green-black upward shadow. Bottom padding adds `env(safe-area-inset-bottom)` so the home indicator never crowds it.
 - Each item is an icon over a 10px label in a 52px-minimum column. The active item carries a Tint Green pill (46×28, 9px radius) behind the icon, `#3f6b3a` icon, and `#294a36` label at weight 700 — the same three signals as the sidebar, expressed vertically. The pill is the only part that moves; the label never shifts.
 - **Count badge:** a 16px Ledger Green dot on the Invoices icon with a 2px ring that matches whatever sits behind it (white at rest, Tint Green when active).
-- **Five destinations, not six.** Settings is set once and rarely revisited, so it leaves the bar for the topbar, alongside sign-out.
+- **Four destinations: Home, Invoices, Customers, Money.** Settings is set once and rarely revisited, so it leaves the bar for the topbar, alongside sign-out.
+
+**The Four Places Rule.** Navigation is Home, Invoices, Customers and Money at every size. A second view of the same subject is a tab inside its destination, never a new destination: Customer balances lives in Customers, Expenses in Money, switched by the segmented `SectionTabs` control under the page title. Tapping a customer opens their account (balance, entries, and Receive payment, New invoice, Print statement, Edit details). Money comes in one way, Receive payment, where invoices and balances from before Opervia sit in the same list.
 - Content reserves `168px + safe-area` of bottom padding so nothing is ever trapped beneath the bar or the floating action.
 
 **Floating action (mobile only)**

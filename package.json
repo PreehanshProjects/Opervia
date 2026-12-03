@@ -27,6 +27,8 @@
     "@capacitor/status-bar": "^8.0.3",
     "@supabase/supabase-js": "^2.109.0",
     "decimal.js": "^10.6.0",
+    "html2canvas-pro": "^2.6.6",
+    "jspdf": "^4.2.1",
     "lucide-react": "^1.45.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"

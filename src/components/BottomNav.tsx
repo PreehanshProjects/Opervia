@@ -1,7 +1,7 @@
-import { mobileNav, type Page } from "../lib/nav";
+import { mobileNav, section, type Page } from "../lib/nav";
 
 /**
- * Mobile navigation. Five daily destinations in the thumb zone, one tap each;
+ * Mobile navigation. Four destinations in the thumb zone, one tap each;
  * Settings and sign-out live in the topbar. Hidden above 760px, where the
  * sidebar is the navigation.
  */
@@ -17,8 +17,7 @@ export default function BottomNav({
   return (
     <nav className="bottom-nav" aria-label="Sections">
       {mobileNav.map((n) => {
-        const active =
-          page === n.name || (page === "Ledger" && n.name === "Transactions");
+        const active = section(page) === n.name;
         return (
           <button
             key={n.name}
@@ -35,13 +34,7 @@ export default function BottomNav({
                 </span>
               )}
             </span>
-            <span
-              className={
-                n.name === "Transactions" ? "transactions-nav-label" : undefined
-              }
-            >
-              {n.name}
-            </span>
+            <span>{n.label}</span>
           </button>
         );
       })}

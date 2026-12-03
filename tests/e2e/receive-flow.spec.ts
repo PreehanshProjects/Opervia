@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { goTo } from "./nav";
 
 async function demo(page: Page) {
   await page.goto("/");
@@ -8,51 +9,42 @@ async function demo(page: Page) {
   ).toBeVisible();
 }
 
-async function nav(page: Page, name: string) {
-  await page
-    .locator(
-      (page.viewportSize()?.width ?? 1280) <= 760 ? ".bottom-nav" : ".sidebar",
-    )
-    .getByRole("button", { name, exact: true })
-    .click();
-}
-
-test("a chosen invoice can be swapped, and the opening balance keeps the customer", async ({
+test("money comes in one way: from a customer's account, invoices and old balances side by side", async ({
   page,
 }) => {
   await demo(page);
+  await goTo(page, "Customers");
+  await page.locator(".customer-card", { hasText: "Coastal Kitchen" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Coastal Kitchen" }),
+  ).toBeVisible();
   await page
-    .getByRole("button", { name: "Receive payment", exact: true })
+    .locator(".account-actions")
+    .getByRole("button", { name: "Receive payment" })
     .click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: /Sample Restaurant/ }).click();
+  // Opened from the account, so already on this customer.
+  await expect(dialog.getByLabel("Customer")).toHaveValue(/.+/);
+  const opening = dialog.locator(".receive-invoice.is-opening");
+  await expect(opening).toContainText("Before Opervia");
+  await expect(opening).toContainText("Rs 3,200.00");
+
+  // An invoice can be picked and swapped back out.
+  await dialog.getByRole("button", { name: /OP-1003/ }).click();
   await expect(
-    dialog.getByRole("heading", { name: "Sample Restaurant" }),
+    dialog.getByRole("heading", { name: "Coastal Kitchen" }),
   ).toBeVisible();
   await dialog.getByRole("button", { name: "Choose another invoice" }).click();
-  await expect(
-    dialog.getByRole("button", { name: /Coastal Kitchen/ }),
-  ).toBeVisible();
 
-  await dialog
-    .getByLabel("Customer")
-    .selectOption({ label: "Coastal Kitchen" });
-  await dialog
-    .getByRole("button", { name: "Receive against an opening balance" })
-    .click();
+  // The old balance pays in the same dialog.
+  await opening.click();
+  await expect(dialog).toContainText("Still owed: Rs 3,200.00");
+  await dialog.getByLabel("Amount (MUR)").fill("200");
+  await dialog.getByRole("button", { name: "Save payment" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByLabel("View customer")).toHaveValue(/.+/);
-  await expect(page.locator(".opening-card")).toContainText("Coastal Kitchen");
+  await expect(page.locator(".toast")).toContainText("Payment received");
 
-  // Record against it, then open it from Transactions.
-  await page.getByRole("button", { name: "Record payment" }).click();
-  await page.locator(".opening-card").getByLabel("Amount (MUR)").fill("200");
-  await page
-    .locator(".opening-card")
-    .getByRole("button", { name: "Save payment" })
-    .click();
-  await expect(page.locator(".toast")).toBeVisible();
-  await nav(page, "Transactions");
+  await goTo(page, "Transactions");
   await page
     .locator(".transactions-table tbody tr")
     .last()

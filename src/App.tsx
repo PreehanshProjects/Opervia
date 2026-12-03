@@ -10,6 +10,7 @@ import {
   Plus,
   Printer,
   RefreshCw,
+  Send,
   Trash2,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
@@ -20,7 +21,9 @@ import {
   type Expense,
   type Invoice,
   type InvoiceInput,
+  type InvoiceRow,
   emptyData,
+  defaultBusiness,
   today,
   plusDays,
   money,
@@ -73,6 +76,18 @@ import CustomerForm from "./forms/CustomerForm";
 import BusinessForm from "./forms/BusinessForm";
 import InvoiceForm from "./forms/InvoiceForm";
 import ReceivePayment from "./forms/ReceivePayment";
+import OpeningPaymentForm from "./forms/OpeningPaymentForm";
+import SectionTabs from "./components/SectionTabs";
+import {
+  invoiceMessage,
+  openOutside,
+  paperPdf,
+  reminderMessage,
+  sharePdf,
+  telLink,
+  whatsappLink,
+} from "./lib/send";
+import Late, { groupLate } from "./pages/Late";
 import { useExpenseDraft } from "./lib/useExpenseDraft";
 import PaymentForm from "./forms/PaymentForm";
 import ExpenseForm from "./forms/ExpenseForm";
@@ -174,6 +189,19 @@ export default function App() {
   const [transactionError, setTransactionError] = useState("");
   const [transactionRow, setTransactionRow] = useState<LedgerRow | null>(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  // Sending an invoice: the PDF is being made, or is made and waiting for the
+  // tap a browser insists on before it will open the share sheet.
+  const [sending, setSending] = useState(false);
+  const [sendReady, setSendReady] = useState<{
+    blob: Blob;
+    filename: string;
+    text: string;
+    phone?: string;
+  } | null>(null);
+  // Receive payment: the customer it opened on, and an opening balance chosen
+  // in place of an invoice.
+  const [receiveCustomer, setReceiveCustomer] = useState("");
+  const [receiveOpening, setReceiveOpening] = useState<string | null>(null);
   // Set when "Add customer" is used from inside the invoice form. The customer
   // dialog then stacks on top instead of replacing the invoice dialog, so the
   // half-typed invoice is never unmounted.
@@ -439,6 +467,11 @@ export default function App() {
     if (ok) {
       setConfirming(null);
       closeModal();
+      // Deleted from inside their own account: there is no account left to show.
+      if (ledgerCustomer === customer.id) {
+        setLedgerCustomer("");
+        go("Customers");
+      }
     }
   }
   /** Exports a CSV and confirms it: a silent download looks like nothing happened. */
@@ -504,9 +537,12 @@ export default function App() {
   ): Promise<T[]> {
     const size = 500;
     const rows: T[] = [];
-    for (let offset = 0; ; offset += size) {
+    // Step by what actually came back: the server caps a page (invoices at
+    // 200), and stepping by the size asked for would skip the rest.
+    for (let offset = 0; ;) {
       const page = await fetchPage(size, offset);
       rows.push(...page.rows);
+      offset += page.rows.length;
       if (!page.rows.length || rows.length >= page.total) return rows;
     }
   }
@@ -672,10 +708,84 @@ export default function App() {
     setModal("invoice");
     setError("");
   }
+  /** The invoice as a PDF, to WhatsApp or wherever the share sheet offers. */
+  async function sendInvoice(invoice: Invoice) {
+    const paper = document.querySelector<HTMLElement>(".modal .invoice-paper");
+    if (!paper || sending) return;
+    setSending(true);
+    setError("");
+    try {
+      const customer =
+        data.customers.find((c) => c.id === invoice.customer_id) ??
+        invoice.customer;
+      const job = {
+        blob: await paperPdf(paper),
+        filename: `${invoice.number} ${invoice.customer.name}.pdf`.replace(
+          /[\/:*?"<>|]/g,
+          "",
+        ),
+        text: invoiceMessage({
+          business: invoice.business,
+          customer: invoice.customer.name,
+          number: invoice.number,
+          total: Number(invoice.total),
+          balance: balance(invoice, invoicePayments),
+          due: invoice.due_date,
+        }),
+        phone: customer.phone,
+      };
+      await finishSend(job);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setSending(false);
+    }
+  }
+  async function finishSend(job: NonNullable<typeof sendReady>) {
+    setSendReady(null);
+    try {
+      const outcome = await sharePdf(job.blob, job.filename, job.text);
+      if (outcome === "needs-tap") setSendReady(job);
+      else if (outcome === "shared") setNotice("Invoice sent");
+      else if (outcome === "downloaded") {
+        // No share sheet here (a desktop browser): the PDF is downloaded, and
+        // WhatsApp opens on the customer with the message ready to attach it.
+        setNotice(`${job.filename} downloaded. Attach it in WhatsApp.`);
+        openOutside(whatsappLink(job.phone, job.text));
+      }
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+  /** The one way in to receiving money, optionally already on a customer. */
+  function openReceive(customerId = "") {
+    setSelected(null);
+    setReceiveOpening(null);
+    setReceiveCustomer(customerId);
+    setError("");
+    setModal("receive");
+  }
+  /** Money against what a customer owed before Opervia: a real payment. */
+  async function recordOpeningPayment(payment: Payment) {
+    return !!(await act(async () => {
+      if (demo)
+        setData((d) => ({
+          ...d,
+          // A second Enter before busy renders must not pay twice.
+          payments: [...d.payments.filter((p) => p.id !== payment.id), payment],
+        }));
+      else {
+        await api.recordPayment(payment);
+        await sync();
+      }
+    }, "Payment received"));
+  }
   function closeModal() {
     if (busy) return;
+    setSendReady(null);
     setModal(null);
     setSelected(null);
+    setReceiveOpening(null);
     setEditing(false);
     setCustomerEdit(undefined);
     setExpenseEdit(undefined);
@@ -795,6 +905,20 @@ export default function App() {
     JSON.stringify(["recent-invoices", session?.user.id, dataVersion]),
     !!session && !demo && modal === "invoice" && (!selected || editing),
   );
+  const ledgerSelected = data.customers.find((c) => c.id === ledgerCustomer);
+  // First run: the three things between a new account and a printed invoice.
+  // Hidden in the demo, and for good once all three are done.
+  const setupSteps = (() => {
+    if (demo || !figures) return null;
+    const steps = {
+      business:
+        !!data.business.name.trim() &&
+        data.business.name !== defaultBusiness.name,
+      customer: data.customers.length > 0,
+      invoice: (figures.invoiceCount ?? 0) > 0,
+    };
+    return steps.business && steps.customer && steps.invoice ? null : steps;
+  })();
   const ledgerQuery: LedgerQuery = {
     customer_id: ledgerCustomer || undefined,
     from: from || undefined,
@@ -861,8 +985,34 @@ export default function App() {
   const openingPaymentsAll = useQuery(
     () => (demo ? Promise.resolve(data.payments) : api.getOpeningPayments()),
     JSON.stringify(["opening-payments", demo, dataVersion]),
-    page === "Customers",
+    page === "Customers" || modal === "receive",
   );
+  /** What each customer still owes from before Opervia, once known. */
+  // Who's late: every overdue invoice, aged and grouped by customer. Fetched in
+  // full, because a page of them would understate what is owed.
+  const lateQuery = useQuery(
+    async () =>
+      demo
+        ? queryInvoices(data, { status: "Overdue", limit: 100000 }).rows
+        : allMatching((limit, offset) =>
+            api.listInvoices({ status: "Overdue", limit, offset }),
+          ),
+    JSON.stringify(["late", demo, dataVersion]),
+    page === "Late",
+  );
+  const lateRows = lateQuery.data
+    ? groupLate(lateQuery.data as InvoiceRow[], data.customers)
+    : null;
+  const openingOwedAll = openingPaymentsAll.data
+    ? data.openings.map((o) => ({
+        opening: o,
+        customer: data.customers.find((c) => c.id === o.customer_id),
+        owed: openingOutstanding(o.customer_id, {
+          ...data,
+          payments: openingPaymentsAll.data!,
+        }),
+      }))
+    : null;
   const currentInvoice = selected
     ? ((invoicePage.data?.rows.find((i) => i.id === selected.id) ??
         selected) as Invoice)
@@ -907,10 +1057,7 @@ export default function App() {
       payments: await api.getPayments(openingCustomerId, true),
     }),
     openingKey,
-    !!openingCustomerId &&
-      !demo &&
-      !!session &&
-      (page === "Ledger" || modal === "customer"),
+    !!openingCustomerId && !demo && !!session && modal === "customer",
   );
   const openingPaymentsReady =
     demo ||
@@ -998,6 +1145,8 @@ export default function App() {
           setDemo(true);
           setData(makeDemo());
           setError("");
+          // The sign-in page is long; the workspace starts at its top.
+          window.scrollTo({ top: 0 });
         }}
         recovery={recovery}
         sessionEnded={sessionEnded}
@@ -1043,45 +1192,35 @@ export default function App() {
         <main className={`content page-${page.toLowerCase()}`}>
           <div className="page-heading">
             <div>
-              {page === "Ledger" && (
-                <button
-                  type="button"
-                  className="text-button back-link"
-                  onClick={() => go("Transactions")}
-                >
-                  <ArrowLeft size={15} />
-                  Back to transactions
-                </button>
-              )}
-              <span className="eyebrow">
-                {page === "Overview"
-                  ? "YOUR BUSINESS AT A GLANCE"
-                  : "YOUR EVERYDAY BOOKS"}
-              </span>
               <h1>
                 {page === "Overview"
                   ? "A clearer picture."
                   : page === "Ledger"
-                    ? "Customer balances."
-                    : page === "Settings"
-                      ? "Make yourself at home."
-                      : `${page}.`}
+                    ? ledgerSelected
+                      ? ledgerSelected.name
+                      : "Customer balances."
+                    : page === "Transactions"
+                      ? "Money."
+                      : page === "Late"
+                        ? "Who's late."
+                        : page === "Settings"
+                          ? "Your business."
+                          : `${page}.`}
               </h1>
               <p>
-                {
-                  {
-                    Overview:
-                      "A little less paperwork. A little more peace of mind.",
-                    Invoices: "Create, collect, and keep everything in order.",
-                    Transactions:
-                      "Every payment received and expense, together in date order.",
-                    Ledger: "What your customers owe, invoice by invoice.",
-                    Customers:
-                      "Good relationships start with the little details.",
-                    Expenses: "Keep track of the cost of doing business.",
-                    Settings: "Your business details, ready for every invoice.",
-                  }[page]
-                }
+                {page === "Ledger" && ledgerSelected
+                  ? "Everything this customer has been billed and has paid."
+                  : {
+                      Overview: "Who owes you, what came in, what went out.",
+                      Invoices: "Every invoice, and what is still owed on it.",
+                      Transactions:
+                        "Every payment in and expense out, by date.",
+                      Ledger: "What each customer owes, entry by entry.",
+                      Late: "Overdue invoices, oldest first. Remind in one tap.",
+                      Customers: "The people you invoice, and what they owe.",
+                      Expenses: "What the business spends, by category.",
+                      Settings: "Your details, printed on every invoice.",
+                    }[page]}
               </p>
             </div>
             <div className="heading-actions">
@@ -1178,6 +1317,15 @@ export default function App() {
               ) : null}
             </div>
           </div>
+          <SectionTabs
+            page={page}
+            onSelect={(p) => {
+              // Balances open on everyone; a customer's own account is reached
+              // from their row in the list.
+              if (p === "Ledger") setLedgerCustomer("");
+              go(p);
+            }}
+          />
           {error && (
             <div className="error page-error" role="alert">
               {error}
@@ -1204,6 +1352,7 @@ export default function App() {
               {page === "Overview" && (
                 <Overview
                   demo={demo}
+                  setup={setupSteps}
                   totals={figures}
                   recent={recentPage.data?.rows ?? []}
                   loading={recentPage.loading}
@@ -1217,14 +1366,10 @@ export default function App() {
                   onOpenInvoice={openInvoice}
                   onAddCustomer={() => setModal("customer")}
                   onReceivePayment={() => {
-                    setSelected(null);
-                    setModal("receive");
+                    openReceive();
                   }}
                   onAddExpense={() => setModal("expense")}
-                  onReviewOverdue={() => {
-                    go("Invoices");
-                    setFilter("Overdue");
-                  }}
+                  onReviewOverdue={() => go("Late")}
                 />
               )}
               {page === "Invoices" && (
@@ -1252,17 +1397,6 @@ export default function App() {
                   onNew={openNew}
                 />
               )}
-              {page === "Ledger" && openingPaymentQuery.error && (
-                <div className="error" role="alert">
-                  {openingPaymentQuery.error}
-                  <button
-                    className="btn secondary"
-                    onClick={openingPaymentQuery.reload}
-                  >
-                    Retry opening payments
-                  </button>
-                </div>
-              )}
               {page === "Ledger" && (
                 <Ledger
                   page={ledgerPage.data}
@@ -1280,38 +1414,16 @@ export default function App() {
                   setSearch={setSearch}
                   onPrintStatement={openStatement}
                   customers={data.customers}
-                  openingCustomers={data.openings.map((o) => o.customer_id)}
                   ledgerCustomer={ledgerCustomer}
                   setLedgerCustomer={setLedgerCustomer}
-                  opening={
-                    ledgerCustomer
-                      ? openingFor(ledgerCustomer, data)
-                      : undefined
-                  }
-                  openingOwed={
-                    ledgerCustomer
-                      ? openingPaymentsReady
-                        ? openingOutstanding(ledgerCustomer, openingData)
-                        : 0
-                      : 0
-                  }
-                  busy={busy || openingPaymentsStale}
-                  onRecordOpeningPayment={async (payment) => {
-                    return !!(await act(async () => {
-                      if (demo)
-                        setData((d) => ({
-                          ...d,
-                          // A second Enter before busy renders must not pay twice.
-                          payments: [
-                            ...d.payments.filter((p) => p.id !== payment.id),
-                            payment,
-                          ],
-                        }));
-                      else {
-                        await api.recordPayment(payment);
-                        await sync();
-                      }
-                    }, "Payment recorded"));
+                  onReceive={(customerId) => openReceive(customerId)}
+                  onNewInvoice={(customerId) => {
+                    openNew();
+                    setPresetCustomer(customerId);
+                  }}
+                  onEditCustomer={(c) => {
+                    setCustomerEdit(c);
+                    setModal("customer");
                   }}
                 />
               )}
@@ -1333,13 +1445,39 @@ export default function App() {
                     setTo(t);
                   }}
                   onReceivePayment={() => {
-                    setSelected(null);
-                    setModal("receive");
+                    openReceive();
                   }}
                   onOpen={(row) => void openTransaction(row)}
                   onAddExpense={() => setModal("expense")}
-                  onCustomerLedger={() => {
+                />
+              )}
+              {page === "Late" && (
+                <Late
+                  rows={lateRows}
+                  loading={lateQuery.loading}
+                  error={lateQuery.error}
+                  onRetry={lateQuery.reload}
+                  openingOwed={openingOwed}
+                  onOpenAccount={(customerId) => {
                     go("Ledger");
+                    setLedgerCustomer(customerId);
+                  }}
+                  onRemind={(row) =>
+                    openOutside(
+                      whatsappLink(
+                        row.customer.phone,
+                        reminderMessage({
+                          business: data.business,
+                          customer: row.customer.name,
+                          invoices: row.invoices,
+                        }),
+                      ),
+                    )
+                  }
+                  onCall={(phone) => openOutside(telLink(phone))}
+                  onEditCustomer={(c) => {
+                    setCustomerEdit(c);
+                    setModal("customer");
                   }}
                 />
               )}
@@ -1347,24 +1485,18 @@ export default function App() {
                 <Customers
                   customers={data.customers}
                   balances={customerBalances}
-                  openings={
-                    openingPaymentsAll.data
-                      ? Object.fromEntries(
-                          data.openings.map((o) => [
-                            o.customer_id,
-                            openingOutstanding(o.customer_id, {
-                              ...data,
-                              payments: openingPaymentsAll.data!,
-                            }),
-                          ]),
-                        )
-                      : {}
-                  }
+                  openings={Object.fromEntries(
+                    (openingOwedAll ?? []).map((o) => [
+                      o.opening.customer_id,
+                      o.owed,
+                    ]),
+                  )}
                   search={search}
                   setSearch={setSearch}
                   onOpen={(c) => {
-                    setCustomerEdit(c);
-                    setModal("customer");
+                    // A customer opens as their account: what they owe and why.
+                    go("Ledger");
+                    setLedgerCustomer(c.id);
                   }}
                 />
               )}
@@ -1572,16 +1704,69 @@ export default function App() {
       )}
       {modal === "receive" && (
         <ModalShell title="Receive payment" onClose={closeModal}>
-          {!selected ? (
+          {receiveOpening ? (
+            (() => {
+              const row = openingOwedAll?.find(
+                (o) => o.opening.customer_id === receiveOpening,
+              );
+              return (
+                <div className="receive-detail">
+                  <div className="receive-context">
+                    <span className="eyebrow">OPENING BALANCE</span>
+                    <h3>{row?.customer?.name ?? "Customer"}</h3>
+                    {row && <p>Owed since {dateLabel(row.opening.date)}</p>}
+                    <button
+                      type="button"
+                      className="text-button"
+                      disabled={busy}
+                      onClick={() => {
+                        setReceiveOpening(null);
+                        setError("");
+                      }}
+                    >
+                      <ArrowLeft size={15} />
+                      Choose something else
+                    </button>
+                  </div>
+                  {!row ? (
+                    <div className="form-body" role="status">
+                      {openingPaymentsAll.error || "Checking the balance..."}
+                    </div>
+                  ) : row.owed > 0 ? (
+                    <OpeningPaymentForm
+                      key={row.opening.customer_id}
+                      inline
+                      customerId={row.opening.customer_id}
+                      customerName={row.customer?.name ?? "This customer"}
+                      owed={row.owed}
+                      openingDate={row.opening.date}
+                      busy={busy || openingPaymentsAll.loading}
+                      onSave={async (payment) => {
+                        const ok = await recordOpeningPayment(payment);
+                        if (ok) closeModal();
+                        return ok;
+                      }}
+                    />
+                  ) : (
+                    <p className="form-body">This balance is fully paid.</p>
+                  )}
+                </div>
+              );
+            })()
+          ) : !selected ? (
             <ReceivePayment
               data={data}
               demo={demo}
+              initialCustomer={receiveCustomer}
+              openings={(openingOwedAll ?? [])
+                .filter((o) => o.owed > 0 && o.customer)
+                .map((o) => ({
+                  customer: o.customer!,
+                  owed: o.owed,
+                  date: o.opening.date,
+                }))}
               onChoose={setSelected}
-              onBalances={(customer) => {
-                closeModal();
-                go("Ledger");
-                setLedgerCustomer(customer);
-              }}
+              onChooseOpening={setReceiveOpening}
             />
           ) : !invoicePaymentsReady ? (
             <div className="form-body" role="status">
@@ -1938,6 +2123,27 @@ export default function App() {
                         {paymentOpen ? "Close payment" : "Record payment"}
                       </button>
                     )}
+                  {sendReady ? (
+                    <button
+                      type="button"
+                      className="btn secondary send-btn is-ready"
+                      onClick={() => void finishSend(sendReady)}
+                    >
+                      <Send size={16} />
+                      PDF ready: tap to send
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn secondary send-btn"
+                      disabled={sending}
+                      aria-busy={sending}
+                      onClick={() => void sendInvoice(currentInvoice)}
+                    >
+                      <Send size={16} />
+                      {sending ? "Preparing PDF…" : "Send on WhatsApp"}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn secondary"

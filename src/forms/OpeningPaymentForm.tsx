@@ -15,6 +15,7 @@ export default function OpeningPaymentForm({
   openingDate,
   busy,
   onSave,
+  inline = false,
 }: {
   customerId: string;
   customerName: string;
@@ -22,8 +23,11 @@ export default function OpeningPaymentForm({
   openingDate: string;
   busy: boolean;
   onSave: (p: Payment) => Promise<boolean>;
+  /** Inside Receive payment: no card, no toggle, the form is the whole job. */
+  inline?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [toggled, setOpen] = useState(false);
+  const open = inline || toggled;
   const [form, setForm] = useState<Payment>({
     id: crypto.randomUUID(),
     invoice_id: null,
@@ -51,31 +55,38 @@ export default function OpeningPaymentForm({
   }
 
   return (
-    <div className="opening-card">
-      <div className="opening-head">
-        <div>
-          <span className="eyebrow">BEFORE OPERVIA</span>
-          <h3>{money(owed)} still owed</h3>
-          <p>
-            {customerName} owed this when your records moved to Opervia, as at{" "}
-            {dateLabel(openingDate)}.
-          </p>
+    <div className={inline ? "opening-inline" : "opening-card"}>
+      {!inline && (
+        <div className="opening-head">
+          <div>
+            <span className="eyebrow">BEFORE OPERVIA</span>
+            <h3>{money(owed)} still owed</h3>
+            <p>
+              {customerName} owed this when your records moved to Opervia, as at{" "}
+              {dateLabel(openingDate)}.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn primary"
+            aria-expanded={open}
+            onClick={() => {
+              if (!open && !form.amount) setForm({ ...form, amount: owed });
+              setOpen((v) => !v);
+            }}
+          >
+            <Plus size={16} />
+            {open ? "Close payment" : "Record payment"}
+          </button>
         </div>
-        <button
-          type="button"
-          className="btn primary"
-          aria-expanded={open}
-          onClick={() => {
-            if (!open && !form.amount) setForm({ ...form, amount: owed });
-            setOpen((v) => !v);
-          }}
-        >
-          <Plus size={16} />
-          {open ? "Close payment" : "Record payment"}
-        </button>
-      </div>
+      )}
       {open && (
         <form className="payment-form" onSubmit={(e) => void submit(e)}>
+          {inline && (
+            <p className="payment-context">
+              Still owed: <b>{money(owed)}</b>. Enter the amount received.
+            </p>
+          )}
           <div className="form-grid three">
             <label>
               Amount (MUR)

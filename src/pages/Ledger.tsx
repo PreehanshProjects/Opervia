@@ -1,16 +1,16 @@
-import { Printer } from "lucide-react";
+import {
+  ArrowDownLeft,
+  MessageCircle,
+  Pencil,
+  Phone,
+  Plus,
+  Printer,
+} from "lucide-react";
+import { openOutside, telLink, whatsappLink } from "../lib/send";
 import Empty from "../components/Empty";
-import OpeningPaymentForm from "../forms/OpeningPaymentForm";
 import FilterBar from "../components/FilterBar";
 import Pager from "../components/Pager";
-import {
-  dateLabel,
-  money,
-  type Customer,
-  type LedgerPage,
-  type OpeningBalance,
-  type Payment,
-} from "../domain";
+import { dateLabel, money, type Customer, type LedgerPage } from "../domain";
 
 export default function Ledger({
   page,
@@ -25,13 +25,11 @@ export default function Ledger({
   setSearch,
   onPrintStatement,
   customers,
-  openingCustomers = [],
   ledgerCustomer,
   setLedgerCustomer,
-  opening,
-  openingOwed,
-  busy,
-  onRecordOpeningPayment,
+  onReceive,
+  onNewInvoice,
+  onEditCustomer,
 }: {
   /** One page of entries, with every figure spanning the whole filtered set. */
   page: LedgerPage | null;
@@ -47,25 +45,52 @@ export default function Ledger({
   /** Gathers the customer's whole account itself, then opens the print sheet. */
   onPrintStatement: (c: Customer) => void;
   customers: Customer[];
-  /** Customers carrying a balance from before Opervia. */
-  openingCustomers?: string[];
   ledgerCustomer: string;
   setLedgerCustomer: (id: string) => void;
-  /** Only set when a single customer is selected and they owe from before. */
-  opening?: OpeningBalance;
-  openingOwed: number;
-  busy: boolean;
-  onRecordOpeningPayment: (p: Payment) => Promise<boolean>;
+  /** The account's own moves, offered once a single customer is open. */
+  onReceive: (customerId: string) => void;
+  onNewInvoice: (customerId: string) => void;
+  onEditCustomer: (c: Customer) => void;
 }) {
   const filtered = !!(search || from || to);
   const selected = customers.find((c) => c.id === ledgerCustomer);
   return (
     <>
-      <div className="ledger-summary">
+      <div className={`ledger-summary ${selected ? "is-account" : ""}`}>
         <div>
-          <span>CUSTOMER BALANCE</span>
+          <span>{selected ? "OWES YOU" : "CUSTOMERS OWE YOU"}</span>
           <h2>{money(page?.closing ?? 0)}</h2>
-          <p>Invoices and opening balances, less payments</p>
+          <p>
+            {selected
+              ? [selected.address, selected.phone]
+                  .filter(Boolean)
+                  .join(" · ") || "Invoices and opening balance, less payments"
+              : "Invoices and opening balances, less payments"}
+          </p>
+          {selected?.phone.trim() && (
+            <div className="account-contact">
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => openOutside(telLink(selected.phone))}
+              >
+                <Phone size={14} />
+                Call
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() =>
+                  openOutside(
+                    whatsappLink(selected.phone, `Hello ${selected.name}, `),
+                  )
+                }
+              >
+                <MessageCircle size={14} />
+                WhatsApp
+              </button>
+            </div>
+          )}
           <dl className="ledger-figures">
             <div>
               <dt>Received</dt>
@@ -96,10 +121,27 @@ export default function Ledger({
               ))}
             </select>
           </label>
-          {/* A statement is one customer's account on paper. There is no such
-                document for "all customers", so the action appears with the
-                account it would print. */}
-          {selected && (
+        </div>
+        {/* The account's moves sit with the account. A statement is one
+            customer's account on paper, so it only exists here. */}
+        {selected && (
+          <div className="account-actions">
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => onReceive(selected.id)}
+            >
+              <ArrowDownLeft size={16} />
+              Receive payment
+            </button>
+            <button
+              type="button"
+              className="btn secondary"
+              onClick={() => onNewInvoice(selected.id)}
+            >
+              <Plus size={16} />
+              New invoice
+            </button>
             <button
               type="button"
               className="btn secondary"
@@ -108,30 +150,17 @@ export default function Ledger({
               <Printer size={15} />
               Print statement
             </button>
-          )}
-        </div>
+            <button
+              type="button"
+              className="btn secondary"
+              onClick={() => onEditCustomer(selected)}
+            >
+              <Pencil size={15} />
+              Edit details
+            </button>
+          </div>
+        )}
       </div>
-      {!ledgerCustomer && openingCustomers.length > 0 && (
-        <p className="ledger-hint">
-          To receive a payment against an opening balance, choose the customer
-          under View customer.
-        </p>
-      )}
-      {opening && openingOwed > 0 && (
-        // Keyed so switching customer never keeps the previous one's form.
-        <OpeningPaymentForm
-          key={opening.customer_id}
-          customerId={opening.customer_id}
-          customerName={
-            customers.find((c) => c.id === opening.customer_id)?.name ??
-            "This customer"
-          }
-          owed={openingOwed}
-          openingDate={opening.date}
-          busy={busy}
-          onSave={onRecordOpeningPayment}
-        />
-      )}
       <section className="panel">
         <FilterBar
           search={search}

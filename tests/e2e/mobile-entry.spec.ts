@@ -1,30 +1,11 @@
 ﻿import { test, expect, type Page } from "@playwright/test";
+import { goTo, type Place } from "./nav";
 
 async function demo(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Explore the demo" }).click();
 }
-async function nav(page: Page, name: string) {
-  if (name === "Settings")
-    return page.getByRole("button", { name, exact: true }).click();
-  const mobile = (page.viewportSize()?.width ?? 1280) <= 760;
-  if (mobile && name === "Ledger") {
-    await page
-      .locator(".bottom-nav")
-      .getByRole("button", { name: "Transactions" })
-      .click();
-    await page
-      .getByRole("button", { name: "Customer balances", exact: true })
-      .click();
-    return;
-  }
-  await page
-    .locator(mobile ? ".bottom-nav" : ".sidebar nav")
-    .getByRole("button", {
-      name: new RegExp(`^${name === "Ledger" ? "Customer balances" : name}`),
-    })
-    .click();
-}
+const nav = (page: Page, name: string) => goTo(page, name as Place);
 
 test("batch expenses keep unfinished work, duplicate, total precisely, and save together", async ({
   page,
@@ -253,20 +234,31 @@ test("customer entry protects edits and opening-balance payments stay easy to re
   await dialog.getByRole("button", { name: "Close dialog" }).click();
   await page.getByRole("button", { name: "Keep editing", exact: true }).click();
   await dialog.getByRole("button", { name: "Save customer" }).click();
-  await nav(page, "Ledger");
+  // Their account is where money against the old balance comes in.
   await page
-    .getByRole("combobox", { name: "View customer" })
-    .selectOption({ label: "Mobile balance customer" });
-  await page
-    .getByRole("button", { name: "Record payment", exact: true })
+    .locator(".customer-card", { hasText: "Mobile balance customer" })
     .click();
-  await page.getByLabel("Amount (MUR)").fill("200");
-  await page.getByRole("button", { name: "Save payment", exact: true }).click();
-  await expect(page.locator(".opening-card h3")).toContainText("1,000.00");
-  await page
-    .getByRole("button", { name: "Record payment", exact: true })
+  const receive = async () => {
+    await page
+      .locator(".account-actions")
+      .getByRole("button", { name: "Receive payment" })
+      .click();
+    return dialog.locator(".receive-invoice.is-opening");
+  };
+  await (await receive()).click();
+  await dialog.getByLabel("Amount (MUR)").fill("200");
+  await dialog
+    .getByRole("button", { name: "Save payment", exact: true })
     .click();
-  await expect(page.getByLabel("Amount (MUR)")).toHaveValue("1000");
-  await page.getByRole("button", { name: "Save payment", exact: true }).click();
-  await expect(page.locator(".opening-card")).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
+  const opening = await receive();
+  await expect(opening).toContainText("Rs 1,000.00");
+  await opening.click();
+  await expect(dialog.getByLabel("Amount (MUR)")).toHaveValue("1000");
+  await dialog
+    .getByRole("button", { name: "Save payment", exact: true })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  // Settled: nothing from before Opervia left to offer.
+  await expect(await receive()).toHaveCount(0);
 });

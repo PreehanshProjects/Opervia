@@ -1,18 +1,11 @@
-import {
-  ArrowLeftRight,
-  BookOpen,
-  FileText,
-  LayoutDashboard,
-  Settings,
-  Users,
-  Wallet,
-} from "lucide-react";
+import { FileText, House, Settings, Users, Wallet } from "lucide-react";
 
 export type Page =
   | "Overview"
   | "Invoices"
   | "Transactions"
   | "Ledger"
+  | "Late"
   | "Customers"
   | "Expenses"
   | "Settings";
@@ -26,21 +19,52 @@ export type Modal =
   | "statement"
   | null;
 
+/**
+ * Four places, the same at every size: home, the invoices, the people who owe,
+ * and the money itself. Customer balances and expenses are not destinations of
+ * their own; they live inside Customers and Money, reached by a tab there.
+ */
 export const nav = [
-  { name: "Overview", icon: LayoutDashboard },
-  { name: "Invoices", icon: FileText },
-  { name: "Transactions", icon: ArrowLeftRight },
-  { name: "Ledger", icon: BookOpen },
-  { name: "Customers", icon: Users },
-  { name: "Expenses", icon: Wallet },
-  { name: "Settings", icon: Settings },
+  { name: "Overview", label: "Home", icon: House },
+  { name: "Invoices", label: "Invoices", icon: FileText },
+  { name: "Customers", label: "Customers", icon: Users },
+  { name: "Transactions", label: "Money", icon: Wallet },
+  { name: "Settings", label: "Settings", icon: Settings },
 ] as const;
 
-// A bottom bar tops out at five destinations before it stops being scannable.
-// The customer ledger is available from Transactions; Settings stays in the topbar.
-export const mobileNav = nav.filter(
-  (n) => n.name !== "Settings" && n.name !== "Ledger",
-);
+// Settings is configured once, so on a phone it lives in the topbar.
+export const mobileNav = nav.filter((n) => n.name !== "Settings");
+
+/** The destination a page belongs to, for the "you are here" highlight. */
+export const section = (page: Page): Page =>
+  page === "Ledger" || page === "Late"
+    ? "Customers"
+    : page === "Expenses"
+      ? "Transactions"
+      : page;
+
+/** The tabs inside a destination, when it has more than one view. */
+export const sectionTabs: Partial<
+  Record<Page, readonly { page: Page; label: string }[]>
+> = {
+  Customers: [
+    { page: "Customers", label: "All customers" },
+    { page: "Ledger", label: "Balances" },
+    { page: "Late", label: "Who's late" },
+  ],
+  Transactions: [
+    { page: "Transactions", label: "Money in & out" },
+    { page: "Expenses", label: "Expenses" },
+  ],
+};
 
 export const pageLabel = (page: Page) =>
-  page === "Ledger" ? "Customer balances" : page;
+  page === "Overview"
+    ? "Home"
+    : page === "Transactions"
+      ? "Money"
+      : page === "Ledger"
+        ? "Customer balances"
+        : page === "Late"
+          ? "Who's late"
+          : page;

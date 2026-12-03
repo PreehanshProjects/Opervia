@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { goTo } from "./nav";
 
 test("a customer statement prints their whole account", async ({
   page,
@@ -7,19 +8,7 @@ test("a customer statement prints their whole account", async ({
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
   await page.getByRole("button", { name: "Explore the demo" }).click();
-  await (
-    testInfo.project.name === "mobile"
-      ? page.locator(".bottom-nav")
-      : page.locator(".sidebar nav")
-  )
-    .getByRole("button", {
-      name: testInfo.project.name === "mobile" ? /^Transactions/ : /^Customer balances/,
-    })
-    .click();
-  if (testInfo.project.name === "mobile")
-    await page
-      .getByRole("button", { name: "Customer balances", exact: true })
-      .click();
+  await goTo(page, "Ledger");
   // There is no such document as a statement for "all customers", so the
   // action is not offered until an account is picked.
   await expect(

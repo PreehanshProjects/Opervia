@@ -988,11 +988,6 @@ nav button.active svg {
   max-width: 340px;
   margin-bottom: 23px;
 }
-.ledger-hint {
-  margin: -8px 0 18px;
-  font-size: 13px;
-  color: var(--ink-muted);
-}
 .ledger-summary {
   display: flex;
   align-items: center;
@@ -1034,7 +1029,7 @@ nav button.active svg {
 .ledger-figures dd {
   font-size: 15px;
   font-weight: 600;
-  margin-top: 3px;
+  margin: 3px 0 0;
   font-variant-numeric: tabular-nums;
 }
 /* The customer picker and the statement it would print, kept together. */
@@ -1095,7 +1090,8 @@ nav button.active svg {
   font-size: 12px;
   margin-top: 6px;
 }
-.customer-card > div:last-child {
+.customer-card > div:last-child,
+.customer-card > div:not(.customer-top) {
   display: flex;
   justify-content: space-between;
   border-top: 1px solid var(--border);
@@ -1104,7 +1100,8 @@ nav button.active svg {
   font-size: 11px;
   gap: 10px;
 }
-.customer-card > div:last-child span {
+.customer-card > div:last-child span,
+.customer-card > div:not(.customer-top) span {
   color: var(--ink-soft);
 }
 .empty {
@@ -4680,7 +4677,6 @@ nav button.active svg {
 /* Desktop never shows the phone-only pieces. */
 .overview-quick,
 .demo-short,
-.back-link,
 .topbar-business {
   display: none;
 }
@@ -4905,15 +4901,6 @@ nav button.active svg {
   .page-overview .heading-actions {
     display: none;
   }
-  .back-link {
-    display: inline-flex;
-    min-height: 32px;
-    margin: -4px 0 2px -2px;
-    gap: 6px;
-    font-size: 13px;
-    color: var(--ink-muted);
-  }
-
   .panel-heading {
     padding: 14px 16px;
   }
@@ -5858,5 +5845,471 @@ nav button.active svg {
   .invoice-form .billed-chips {
     margin: 0 -14px;
     padding: 0 14px 4px;
+  }
+}
+
+/* ===================================================================
+   Four places, not seven.
+   Customers holds the list and the balances; Money holds every movement
+   and the expenses alone. A segmented control switches between them, so
+   the navigation itself never grows past Home, Invoices, Customers, Money.
+   =================================================================== */
+.section-tabs {
+  display: inline-flex;
+  /* The global nav rule stacks the sidebar; a segmented control runs across. */
+  flex-direction: row;
+  gap: 2px;
+  margin: -12px 0 22px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-sunken);
+}
+.section-tabs button {
+  justify-content: center;
+  gap: 0;
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  transition:
+    background 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
+}
+.section-tabs button:hover {
+  color: var(--ink);
+}
+.section-tabs button[aria-current="page"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #173f3514;
+}
+
+/* A customer's account: the balance, then the four things done with it. */
+.ledger-summary.is-account {
+  flex-wrap: wrap;
+}
+.account-actions {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+/* First run: three steps from a new account to a printed invoice. */
+.first-run {
+  margin-bottom: 24px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.first-run-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.first-run-head h2 {
+  font-size: 16px;
+}
+.first-run-head span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.first-run ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.first-run li button {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-sunken);
+  text-align: left;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.first-run li button:hover {
+  border-color: var(--border-strong);
+  background: var(--tint);
+}
+.first-run li b {
+  display: block;
+  font-size: 13px;
+}
+.first-run li small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+.first-run li > button > svg {
+  color: var(--ink-soft);
+}
+.step-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.first-run li.next button {
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+.first-run li.next .step-mark {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.first-run li.done .step-mark {
+  border-color: transparent;
+  background: var(--status-paid-bg);
+  color: var(--status-paid);
+}
+.first-run li.done b {
+  color: var(--ink-muted);
+}
+
+/* Receive payment: a carried-over balance reads as one more thing to pay. */
+.receive-invoice.is-opening small {
+  color: var(--status-partial);
+}
+.opening-inline .payment-form {
+  border: 0;
+}
+.opening-inline .payment-context {
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+@media screen and (max-width: 760px) {
+  /* Amount on its own line; date and method share the next. */
+  .receive-detail
+    .opening-inline
+    .payment-form
+    .form-grid
+    > label:last-of-type {
+    grid-column: auto;
+  }
+}
+
+@media screen and (max-width: 1000px) {
+  .first-run ol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media screen and (max-width: 760px) {
+  .section-tabs {
+    display: flex;
+    width: 100%;
+    margin: -4px 0 14px;
+  }
+  .section-tabs button {
+    flex: 1 1 0;
+    min-height: 40px;
+    padding: 0 8px;
+  }
+  .account-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding-top: 14px;
+  }
+  .account-actions .btn {
+    min-width: 0;
+    padding: 6px;
+    font-size: 12px;
+    line-height: 1.2;
+    white-space: normal;
+  }
+  .account-actions .btn.primary {
+    grid-column: 1 / -1;
+    font-size: 14px;
+  }
+  .account-actions .btn.secondary {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 60px;
+  }
+  .first-run {
+    margin-bottom: 16px;
+    padding: 14px;
+  }
+  .first-run-head {
+    margin-bottom: 10px;
+  }
+  .first-run-head h2 {
+    font-size: 15px;
+  }
+  .first-run ol {
+    gap: 8px;
+  }
+  .first-run li button {
+    min-height: 58px;
+    padding: 10px 12px;
+  }
+}
+
+/* ===================================================================
+   Who's late, and getting paid.
+   What is past due, how old it is, and the reminder one tap away. Age is
+   shown as a word and an amount in every band; colour only deepens with it.
+   =================================================================== */
+.late-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 2fr);
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 16px;
+  padding: 22px 24px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.late-summary > div > span {
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: var(--ink-muted);
+}
+.late-summary h2 {
+  margin: 6px 0 4px;
+  font-family: Manrope, sans-serif;
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -1px;
+  font-variant-numeric: tabular-nums;
+}
+.late-summary p {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.aging {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.aging > div {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-sunken);
+}
+.aging dt {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+.aging dd {
+  margin: 4px 0 2px;
+  font-family: Manrope, sans-serif;
+  font-size: 16px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+.aging small {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.aging > div.has {
+  background: var(--surface);
+}
+.aging > div.has dd {
+  color: var(--ink);
+}
+.aging > div.has[data-age="1"] {
+  background: var(--status-partial-bg);
+  border-color: transparent;
+}
+.aging > div.has[data-age="2"],
+.aging > div.has[data-age="3"] {
+  background: var(--status-overdue-bg);
+  border-color: transparent;
+}
+.aging > div.has[data-age="3"] dd {
+  color: var(--status-overdue);
+}
+.late-note {
+  margin: 0 0 14px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.late-list {
+  overflow: hidden;
+}
+.late-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.late-row:last-child {
+  border-bottom: 0;
+}
+.late-open {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  min-height: 44px;
+  text-align: left;
+}
+.late-open b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 600;
+}
+.late-open small {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.late-row[data-age="2"] .late-open small,
+.late-row[data-age="3"] .late-open small {
+  color: var(--status-overdue);
+}
+.late-amount {
+  font-family: Manrope, sans-serif;
+  font-size: 16px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.late-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.late-actions .icon-button {
+  width: 44px;
+  height: 44px;
+  color: var(--ink-soft);
+}
+
+/* A customer's account: call or message them without leaving it. */
+.account-contact {
+  display: flex;
+  gap: 14px;
+  margin-top: 6px;
+}
+.account-contact .text-button {
+  min-height: 36px;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.send-btn.is-ready {
+  border-color: var(--brand);
+  color: var(--ink);
+}
+
+@media screen and (max-width: 760px) {
+  .late-summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 16px;
+  }
+  .late-summary h2 {
+    font-size: 28px;
+  }
+  /* One strip of four, so the people to chase stay on the first screen. */
+  .aging {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .aging > div {
+    padding: 8px 8px 9px;
+    border: 0;
+    border-right: 1px solid var(--border);
+    border-radius: 0;
+  }
+  .aging > div:last-child {
+    border-right: 0;
+  }
+  .aging dt {
+    font-size: 10px;
+    line-height: 1.3;
+  }
+  .aging dd {
+    margin-top: 2px;
+    font-size: clamp(11px, 3.3vw, 14px);
+    white-space: normal;
+  }
+  .aging small {
+    display: none;
+  }
+  .late-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 12px 16px;
+  }
+  .late-actions {
+    grid-column: 1 / -1;
+  }
+  .late-actions .btn {
+    flex: 1;
+  }
+
+  /* Invoice view: the two moves that matter, side by side, then the rest. */
+  .modal .print-toolbar > .button-row {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .modal .print-toolbar > .button-row > .btn {
+    grid-column: span 2;
+  }
+  .modal .print-toolbar > .button-row > .btn.primary,
+  .modal .print-toolbar > .button-row > .btn.send-btn {
+    grid-column: span 3;
+    flex-direction: row;
+    min-height: 48px;
+    font-size: 13px;
+  }
+  .modal .print-toolbar > .button-row > .btn.send-btn:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 320px: three tabs and four age bands still fit on one line each. */
+@media screen and (max-width: 380px) {
+  .section-tabs button {
+    padding: 0 4px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .aging dt {
+    font-size: 9px;
   }
 }

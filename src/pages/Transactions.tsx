@@ -1,7 +1,6 @@
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  BookOpen,
   Plus,
   Wallet,
 } from "lucide-react";
@@ -28,7 +27,6 @@ export default function Transactions({
   onReceivePayment,
   onOpen,
   onAddExpense,
-  onCustomerLedger,
 }: {
   page: LedgerPage | null;
   loading: boolean;
@@ -45,7 +43,6 @@ export default function Transactions({
   onReceivePayment: () => void;
   onOpen: (row: LedgerRow) => void;
   onAddExpense: () => void;
-  onCustomerLedger: () => void;
 }) {
   const active = Number(!!search) + Number(!!from) + Number(!!to);
   // One minus sign throughout: Intl writes a hyphen, the expense column a "−".
@@ -73,13 +70,6 @@ export default function Transactions({
             Add expense
           </button>
         </div>
-        <button
-          type="button"
-          className="text-button"
-          onClick={onCustomerLedger}
-        >
-          <BookOpen size={16} /> Customer balances
-        </button>
       </div>
       <section
         className={`stats-grid transaction-stats ${loading ? "list-loading" : ""}`}

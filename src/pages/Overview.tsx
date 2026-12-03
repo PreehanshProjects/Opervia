@@ -2,6 +2,7 @@ import {
   ArrowDownLeft,
   ArrowRight,
   ArrowUpRight,
+  Check,
   FileText,
   Plus,
   Printer,
@@ -17,6 +18,7 @@ import type { Page } from "../lib/nav";
 
 export default function Overview({
   demo,
+  setup,
   totals,
   recent,
   loading,
@@ -34,6 +36,8 @@ export default function Overview({
   onReviewOverdue,
 }: {
   demo: boolean;
+  /** First-run progress; null once there is nothing left to set up. */
+  setup: { business: boolean; customer: boolean; invoice: boolean } | null;
   /** Whole-workspace figures from the server; null until the first load lands. */
   totals: Summary | null;
   recent: InvoiceRow[];
@@ -54,8 +58,58 @@ export default function Overview({
 }) {
   const unpaidCount = totals?.unpaidCount ?? 0;
   const overdueCount = totals?.overdueCount ?? 0;
+  const steps = setup
+    ? [
+        {
+          done: setup.business,
+          title: "Add your business details",
+          detail: "Name, BRN and bank details, printed on every invoice.",
+          action: () => go("Settings"),
+        },
+        {
+          done: setup.customer,
+          title: "Add your first customer",
+          detail: "Saved once, ready for every invoice after.",
+          action: onAddCustomer,
+        },
+        {
+          done: setup.invoice,
+          title: "Create your first invoice",
+          detail: "Print it or save it as a PDF for your customer.",
+          action: openNew,
+        },
+      ]
+    : [];
+  const next = steps.findIndex((s) => !s.done);
   return (
     <>
+      {setup && (
+        <section className="first-run" aria-label="Getting started">
+          <div className="first-run-head">
+            <h2>Three steps to your first invoice</h2>
+            <span>{steps.filter((s) => s.done).length} of 3 done</span>
+          </div>
+          <ol>
+            {steps.map((s, i) => (
+              <li
+                key={s.title}
+                className={s.done ? "done" : i === next ? "next" : ""}
+              >
+                <button type="button" onClick={s.action}>
+                  <span className="step-mark" aria-hidden="true">
+                    {s.done ? <Check size={15} strokeWidth={2.6} /> : i + 1}
+                  </span>
+                  <span>
+                    <b>{s.title}</b>
+                    <small>{s.done ? "Done" : s.detail}</small>
+                  </span>
+                  <ArrowRight size={17} />
+                </button>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
       <section className="stats-grid">
         <Stat
           title="Outstanding invoices"
@@ -118,17 +172,6 @@ export default function Overview({
           Add expense
         </button>
       </div>
-      <button
-        type="button"
-        className="transactions-shortcut"
-        onClick={() => go("Transactions")}
-      >
-        <span>
-          <b>Income & expenses, together</b>
-          <small>See every payment received and expense, line by line.</small>
-        </span>
-        <ArrowRight size={20} />
-      </button>
       <section className="overview-grid">
         <div className="panel">
           <div className="panel-heading">
@@ -166,7 +209,7 @@ export default function Overview({
             </p>
             <strong>{money(totals?.overdueAmount ?? 0)}</strong>
             <button type="button" onClick={onReviewOverdue}>
-              Review overdue invoices <ArrowRight size={16} />
+              See who's late <ArrowRight size={16} />
             </button>
           </div>
           <div className="panel quick-panel">

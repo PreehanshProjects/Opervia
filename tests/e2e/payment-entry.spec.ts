@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { makeDemo } from "../../src/demo";
+import { goTo } from "./nav";
 import {
   queryInvoices,
   queryExpenses,
@@ -134,16 +135,7 @@ async function workspace(page: Page) {
   };
 }
 
-async function transactions(page: Page) {
-  await page
-    .locator(
-      (page.viewportSize()?.width ?? 1280) <= 760
-        ? ".bottom-nav"
-        : ".sidebar nav",
-    )
-    .getByRole("button", { name: "Transactions", exact: true })
-    .click();
-}
+const transactions = (page: Page) => goTo(page, "Transactions");
 
 test("receive payment uses live payment history, settles the correct balance, and opens from transactions", async ({
   page,

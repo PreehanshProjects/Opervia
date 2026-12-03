@@ -1,6 +1,6 @@
 import { ArrowRight, LogOut, ShieldCheck } from "lucide-react";
 import Brand from "../Brand";
-import { pageLabel, nav, type Page } from "../lib/nav";
+import { nav, section, type Page } from "../lib/nav";
 import type { Data } from "../domain";
 
 /** Desktop navigation. Below 760px this is hidden and BottomNav takes over. */
@@ -53,12 +53,12 @@ export default function Sidebar({
             <button
               key={n.name}
               type="button"
-              className={page === n.name ? "active" : ""}
-              aria-current={page === n.name ? "page" : undefined}
+              className={section(page) === n.name ? "active" : ""}
+              aria-current={section(page) === n.name ? "page" : undefined}
               onClick={() => go(n.name)}
             >
               <n.icon size={19} />
-              {pageLabel(n.name)}
+              {n.label}
               {n.name === "Invoices" && (
                 <span className="nav-count">{invoiceCount}</span>
               )}

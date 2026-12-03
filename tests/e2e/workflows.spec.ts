@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { goTo, editCustomer, type Place } from "./nav";
 test("customer, fractional invoice, settlement, ledger and print workflow", async ({
   page,
 }, testInfo) => {
@@ -21,40 +22,7 @@ test("customer, fractional invoice, settlement, ledger and print workflow", asyn
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
-  // Mobile navigates from the bottom bar; Settings lives in the topbar there.
-  const nav = async (name: string) => {
-    if (testInfo.project.name === "mobile") {
-      if (name === "Ledger") {
-        await page
-          .locator(".bottom-nav")
-          .getByRole("button", { name: "Transactions" })
-          .click();
-        await page
-          .getByRole("button", { name: "Customer balances", exact: true })
-          .click();
-        return;
-      }
-      if (name === "Settings") {
-        await page.getByRole("button", { name: "Settings" }).click();
-        return;
-      }
-      await page
-        .locator(".bottom-nav")
-        .getByRole("button", {
-          name: new RegExp(
-            `^${name === "Ledger" ? "Customer balances" : name}`,
-          ),
-        })
-        .click();
-      return;
-    }
-    await page
-      .locator(".sidebar nav")
-      .getByRole("button", {
-        name: new RegExp(`^${name === "Ledger" ? "Customer balances" : name}`),
-      })
-      .click();
-  };
+  const nav = (name: string) => goTo(page, name as Place);
   await nav("Settings");
   await page
     .getByLabel("Business name", { exact: true })
@@ -176,12 +144,7 @@ test("search, blank invoice, void and demo reset", async ({
 }, testInfo) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Explore the demo" }).click();
-  await page
-    .locator(
-      testInfo.project.name === "mobile" ? ".bottom-nav" : ".sidebar nav",
-    )
-    .getByRole("button", { name: /Invoices/ })
-    .click();
+  await goTo(page, "Invoices");
   await page.getByLabel("Search invoices").fill("nothing-matches");
   // Filtering to nothing is not the same as having no invoices, and the empty
   // state now says which one it is.
@@ -214,26 +177,20 @@ test("a customer with no invoices can be deleted; one with invoices cannot", asy
 }, testInfo) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Explore the demo" }).click();
-  const nav = async (name: string) =>
-    page
-      .locator(
-        testInfo.project.name === "mobile" ? ".bottom-nav" : ".sidebar nav",
-      )
-      .getByRole("button", {
-        name: new RegExp(`^${name === "Ledger" ? "Customer balances" : name}`),
-      })
-      .click();
+  const nav = (name: string) => goTo(page, name as Place);
 
   await nav("Customers");
 
   // A demo customer that already has invoices is protected.
-  await page.getByRole("button", { name: /Sample Restaurant/ }).click();
+  await editCustomer(page, "Sample Restaurant");
   const existing = page.getByRole("dialog", { name: "Customer details" });
   await expect(existing.getByText(/stay on record/)).toBeVisible();
   await expect(
     existing.getByRole("button", { name: "Delete customer" }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Close dialog" }).click();
+  // Editing happens from the customer's account; back to the list.
+  await nav("Customers");
 
   // A newly added customer has no invoices, so it can be deleted.
   await page.getByRole("button", { name: "Add customer" }).click();
@@ -241,7 +198,7 @@ test("a customer with no invoices can be deleted; one with invoices cannot", asy
   await page.getByRole("button", { name: "Save customer" }).click();
   await expect(page.getByText("Temporary Trader")).toBeVisible();
 
-  await page.getByRole("button", { name: /Temporary Trader/ }).click();
+  await editCustomer(page, "Temporary Trader");
   await page.getByRole("button", { name: "Delete customer" }).click();
 
   const confirm = page.getByRole("dialog", { name: "Delete this customer?" });
@@ -276,13 +233,7 @@ test("the theme can be switched and survives a reload", async ({
   expect(await theme()).toBe("light");
 
   // On mobile the switch lives in Settings; the topbar has no room for it.
-  if (testInfo.project.name === "mobile")
-    await page.getByRole("button", { name: "Settings" }).click();
-  else
-    await page
-      .locator(".sidebar nav")
-      .getByRole("button", { name: /Settings/ })
-      .click();
+  await goTo(page, "Settings");
 
   await page
     .locator(".appearance-card")
@@ -291,16 +242,7 @@ test("the theme can be switched and survives a reload", async ({
   expect(await theme()).toBe("dark");
 
   // The invoice sheet is a document: it stays on white paper in every theme.
-  if (testInfo.project.name === "mobile")
-    await page
-      .locator(".bottom-nav")
-      .getByRole("button", { name: /Overview/ })
-      .click();
-  else
-    await page
-      .locator(".sidebar nav")
-      .getByRole("button", { name: /Overview/ })
-      .click();
+  await goTo(page, "Overview");
   await page.getByRole("button", { name: "Blank invoice" }).click();
   const paper = await page.evaluate(() => {
     const el = document.querySelector(".invoice-paper");
@@ -328,13 +270,7 @@ test("a business logo can be uploaded and reaches the invoice", async ({
 
   await page.goto("/");
   await page.getByRole("button", { name: "Explore the demo" }).click();
-  if (testInfo.project.name === "mobile")
-    await page.getByRole("button", { name: "Settings" }).click();
-  else
-    await page
-      .locator(".sidebar nav")
-      .getByRole("button", { name: /Settings/ })
-      .click();
+  await goTo(page, "Settings");
 
   await page
     .locator(".logo-choose input[type=file]")
@@ -348,16 +284,7 @@ test("a business logo can be uploaded and reaches the invoice", async ({
   expect(await preview.getAttribute("src")).toMatch(/^data:image\//);
 
   await page.getByRole("button", { name: "Save details" }).click();
-  if (testInfo.project.name === "mobile")
-    await page
-      .locator(".bottom-nav")
-      .getByRole("button", { name: /Overview/ })
-      .click();
-  else
-    await page
-      .locator(".sidebar nav")
-      .getByRole("button", { name: /Overview/ })
-      .click();
+  await goTo(page, "Overview");
 
   await page.getByRole("button", { name: "Blank invoice" }).click();
   await expect(page.locator(".paper-logo")).toBeVisible();
@@ -369,13 +296,7 @@ test("an expense can be corrected or removed, and every action confirms", async 
 }, testInfo) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Explore the demo" }).click();
-  const nav = (name: string) =>
-    page
-      .locator(
-        testInfo.project.name === "mobile" ? ".bottom-nav" : ".sidebar nav",
-      )
-      .getByRole("button", { name: new RegExp(name) })
-      .click();
+  const nav = (name: string) => goTo(page, name as Place);
   await nav("Expenses");
 
   // Exporting used to be silent, which looks like nothing happened.
@@ -420,17 +341,12 @@ test("an invoiced customer cannot be deleted, and is told why", async ({
 }, testInfo) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Explore the demo" }).click();
-  await page
-    .locator(
-      testInfo.project.name === "mobile" ? ".bottom-nav" : ".sidebar nav",
-    )
-    .getByRole("button", { name: /Customers/ })
-    .click();
+  await goTo(page, "Customers");
 
   // The invoices table has a foreign key to customers with no ON DELETE, so the
   // database refuses to orphan financial history. The UI explains rather than
   // offering an action that would fail.
-  await page.getByRole("button", { name: /Sample Restaurant/ }).click();
+  await editCustomer(page, "Sample Restaurant");
   const dialog = page.getByRole("dialog", { name: "Customer details" });
   await expect(dialog.getByText(/stay on record/)).toBeVisible();
   await expect(
@@ -443,12 +359,7 @@ test("filters narrow the list and report the real total", async ({
 }, testInfo) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Explore the demo" }).click();
-  await page
-    .locator(
-      testInfo.project.name === "mobile" ? ".bottom-nav" : ".sidebar nav",
-    )
-    .getByRole("button", { name: /Invoices/ })
-    .click();
+  await goTo(page, "Invoices");
 
   const rows = page.locator(".invoice-list-table tbody tr");
   await expect(rows).toHaveCount(3);
@@ -488,12 +399,7 @@ test("expenses filter by category and report the filtered sum", async ({
 }, testInfo) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Explore the demo" }).click();
-  await page
-    .locator(
-      testInfo.project.name === "mobile" ? ".bottom-nav" : ".sidebar nav",
-    )
-    .getByRole("button", { name: /Expenses/ })
-    .click();
+  await goTo(page, "Expenses");
 
   const rows = page.locator(".data-table tbody tr");
   await expect(rows).toHaveCount(1);
@@ -520,12 +426,7 @@ test("an unpaid invoice can be corrected, printed in mono, and deleted", async (
   await page.goto("/");
   const openDemo = async () => {
     await page.getByRole("button", { name: "Explore the demo" }).click();
-    await page
-      .locator(
-        testInfo.project.name === "mobile" ? ".bottom-nav" : ".sidebar nav",
-      )
-      .getByRole("button", { name: /Invoices/ })
-      .click();
+    await goTo(page, "Invoices");
   };
   const open = async (number: string) => {
     await page.getByLabel("Search invoices").fill(number);

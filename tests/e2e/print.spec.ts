@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { goTo } from "./nav";
 
 /**
  * An invoice is one sheet of paper. The blank sheet is the tight one — fourteen
@@ -17,10 +18,7 @@ test("A4 blank and completed invoices produce printable PDFs", async ({
   );
   await page.goto("/");
   await page.getByRole("button", { name: "Explore the demo" }).click();
-  await page
-    .locator(".sidebar nav")
-    .getByRole("button", { name: "Settings", exact: true })
-    .click();
+  await goTo(page, "Settings");
   await page
     .getByLabel("Business name", { exact: true })
     .fill("Sample Sole Trader");
@@ -40,10 +38,7 @@ test("A4 blank and completed invoices produce printable PDFs", async ({
     .getByLabel("Bank account number", { exact: true })
     .fill("000012340000");
   await page.getByRole("button", { name: "Save details" }).click();
-  await page
-    .locator(".sidebar nav")
-    .getByRole("button", { name: "Overview", exact: true })
-    .click();
+  await goTo(page, "Overview");
   await page
     .getByRole("button", { name: "Blank invoice", exact: true })
     .click();
@@ -67,10 +62,7 @@ test("A4 blank and completed invoices produce printable PDFs", async ({
   await page.getByRole("button", { name: "Close dialog" }).click();
   // A statement is the same paper carrying a customer's whole account, so it
   // has to survive the same A4 test — including a fully filled-in business.
-  await page
-    .locator(".sidebar nav")
-    .getByRole("button", { name: /^Customer balances/ })
-    .click();
+  await goTo(page, "Ledger");
   await page
     .getByRole("combobox", { name: "View customer" })
     .selectOption({ index: 1 });
