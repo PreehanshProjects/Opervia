@@ -2,6 +2,8 @@ import { createClient } from "@supabase/supabase-js";
 import { Preferences } from "@capacitor/preferences";
 import { isNative } from "./lib/platform";
 import type {
+  CreditNote,
+  PeriodSummary,
   Business,
   Customer,
   Data,
@@ -267,6 +269,50 @@ export async function deleteInvoice(id: string) {
 export async function recordPayment(payment: Payment) {
   const { error } = await supabase!.rpc("record_payment", { payload: payment });
   check(error);
+}
+/**
+ * Issues a credit note against an invoice. The server numbers it, refuses more
+ * than is still owed, and returns the same id if a retry arrives twice.
+ */
+export async function createCreditNote(
+  note: Omit<CreditNote, "number" | "customer_id">,
+) {
+  const { error } = await supabase!.rpc("create_credit_note", {
+    payload: note,
+  });
+  check(error);
+}
+/** The credit notes against one invoice, oldest first. */
+export async function getCreditNotes(invoiceId: string): Promise<CreditNote[]> {
+  const { data, error } = await supabase!
+    .from("credit_notes")
+    .select("id,number,invoice_id,customer_id,date,amount,reason")
+    .eq("invoice_id", invoiceId)
+    .order("date")
+    .order("number");
+  check(error);
+  return ((data ?? []) as CreditNote[]).map((c) => ({
+    ...c,
+    amount: Number(c.amount),
+  }));
+}
+/** Billed, credited, received and spent between two dates, from the server. */
+export async function periodSummary(
+  from: string,
+  to: string,
+): Promise<PeriodSummary> {
+  const { data, error } = await supabase!.rpc("period_summary", {
+    payload: { from, to },
+  });
+  check(error);
+  const p = data as Record<string, number | string>;
+  return {
+    billed: Number(p.billed),
+    invoices: Number(p.invoices),
+    credited: Number(p.credited),
+    received: Number(p.received),
+    expenses: Number(p.expenses),
+  };
 }
 /**
  * Records or updates what a customer owed before Opervia. An amount of zero

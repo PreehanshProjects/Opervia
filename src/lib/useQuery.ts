@@ -7,13 +7,27 @@ import { useEffect, useRef, useState } from "react";
  *
  * Out-of-order responses are discarded, so a slow first request can never
  * overwrite the results of a later one.
+ *
+ * `scope` is whose data this is: the signed-in account, or the demo. Keeping
+ * the last rows on screen is right within one account and wrong across two —
+ * on a shared phone the next person must never glimpse the last one's books —
+ * so rows fetched for another scope are never returned.
  */
 export function useQuery<T>(
   run: () => Promise<T>,
   key: string,
   enabled = true,
+  scope?: string,
 ) {
-  const [data, setData] = useState<T | null>(null);
+  const [result, setResult] = useState<{ data: T | null; scope?: string }>({
+    data: null,
+    scope,
+  });
+  const data = result.scope === scope ? result.data : null;
+  const setData = (next: T) =>
+    setResult({ data: next, scope: scopeRef.current });
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
   const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState("");
   const generation = useRef(0);

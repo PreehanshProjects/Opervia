@@ -1,7 +1,7 @@
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 import { isNative } from "./platform";
-import { dateLabel, money, type Business } from "../domain";
+import { dateLabel, money, today, type Business } from "../domain";
 
 /**
  * Getting a document and a reminder to a customer, the way small businesses in
@@ -54,12 +54,17 @@ export function invoiceMessage(args: {
   due: string;
 }) {
   const { business, customer, number, total, balance, due } = args;
+  // Past its date, an invoice "was due on"; never "is due by" a day gone by.
+  const late = due < today();
+  const when = late
+    ? `was due on ${dateLabel(due)}`
+    : `is due by ${dateLabel(due)}`;
   const owed =
     balance <= 0
       ? " It is fully paid, thank you."
       : balance < total
-        ? ` ${money(balance)} is still due, by ${dateLabel(due)}.${payBy(business)}`
-        : ` Payment is due by ${dateLabel(due)}.${payBy(business)}`;
+        ? ` ${money(balance)} is still owed; it ${when}.${payBy(business)}`
+        : ` Payment ${when}.${payBy(business)}`;
   return `Hello ${customer}, here is invoice ${number} from ${business.name} for ${money(total)}.${owed}`;
 }
 
@@ -83,55 +88,21 @@ export function reminderMessage(args: {
   return `Hello ${customer}, a friendly reminder from ${business.name}: ${lines}${payBy(business)} If you have already paid, thank you, and please ignore this message.`;
 }
 
-/**
- * The on-screen invoice sheet as an A4 PDF. The sheet is drawn at its full
- * desktop width whatever the screen, so a phone sends the same page a laptop
- * prints. The libraries load on first use only.
- */
-export async function paperPdf(paper: HTMLElement): Promise<Blob> {
-  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
-    import("html2canvas-pro"),
-    import("jspdf"),
-  ]);
-  const canvas = await html2canvas(paper, {
-    scale: 2,
-    backgroundColor: "#ffffff",
-    logging: false,
-    // A desktop-width window, so the phone's shrink-to-fit rules stand down.
-    windowWidth: 1280,
-    onclone: (_doc, clone) => {
-      clone.style.transform = "none";
-      clone.style.margin = "0";
-      clone.style.boxShadow = "none";
-      clone.style.width = "794px";
-      clone.style.minWidth = "794px";
-      clone.style.maxWidth = "794px";
-    },
-  });
-  const pdf = new jsPDF({ unit: "pt", format: "a4", compress: true });
-  const pageW = pdf.internal.pageSize.getWidth();
-  const pageH = pdf.internal.pageSize.getHeight();
-  // Canvas pixels that fill one A4 page at full width.
-  const slice = Math.floor((canvas.width * pageH) / pageW);
-  for (let top = 0, page = 0; top < canvas.height - 4; top += slice, page++) {
-    const part = document.createElement("canvas");
-    part.width = canvas.width;
-    part.height = Math.min(slice, canvas.height - top);
-    const ctx = part.getContext("2d")!;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, part.width, part.height);
-    ctx.drawImage(canvas, 0, -top);
-    if (page) pdf.addPage();
-    pdf.addImage(
-      part.toDataURL("image/jpeg", 0.92),
-      "JPEG",
-      0,
-      0,
-      pageW,
-      (part.height * pageW) / part.width,
-    );
-  }
-  return pdf.output("blob");
+/** The note that travels with a credit note. */
+export function creditNoteMessage(args: {
+  business: Business;
+  customer: string;
+  number: string;
+  invoice: string;
+  amount: number;
+  balance: number;
+}) {
+  const { business, customer, number, invoice, amount, balance } = args;
+  const owed =
+    balance > 0
+      ? ` The balance on that invoice is now ${money(balance)}.`
+      : " Nothing more is owed on that invoice.";
+  return `Hello ${customer}, here is credit note ${number} from ${business.name} for ${money(amount)}, against invoice ${invoice}.${owed}`;
 }
 
 export type SendOutcome = "shared" | "cancelled" | "needs-tap" | "downloaded";
@@ -198,3 +169,10 @@ export async function sharePdf(
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return "downloaded";
 }
+
+/** A filename every phone and computer accepts: no slashes, colons or quotes. */
+export const safeFilename = (name: string) =>
+  name
+    .replace(/[\/:*?"<>|]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();

@@ -44,10 +44,23 @@ describe("invoiceMessage", () => {
       due: "2026-11-28",
     });
     expect(text).toContain("invoice OP-1003 from Test Traders");
-    expect(text).toMatch(/Rs\s740\.00 is still due, by 28 Nov 2026/);
+    expect(text).toMatch(
+      /Rs\s740\.00 is still owed; it was due on 28 Nov 2026/,
+    );
     expect(text).toContain(
       "Example Bank, account 000012340000 (Test Traders Ltd)",
     );
+  });
+  it("asks for an invoice not yet due by its date", () => {
+    const text = invoiceMessage({
+      business,
+      customer: "A",
+      number: "OP-9",
+      total: 10,
+      balance: 10,
+      due: "2999-01-31",
+    });
+    expect(text).toContain("Payment is due by 31 Jan 2999.");
   });
   it("says a paid invoice is paid, and asks for nothing", () => {
     const text = invoiceMessage({

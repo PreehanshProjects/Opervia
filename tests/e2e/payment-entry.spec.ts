@@ -6,6 +6,7 @@ import {
   queryExpenses,
   queryLedger,
   summarise,
+  summarisePeriod,
 } from "../../src/domain";
 
 const owner = "11111111-1111-4111-8111-111111111111";
@@ -16,6 +17,8 @@ async function workspace(page: Page) {
   let failExpense = false;
   let failPayments = false;
   let paymentsDelay = 0;
+  // Mocked requests never touch the network, so going offline is mocked too.
+  let offline = false;
   const user = {
     id: owner,
     aud: "authenticated",
@@ -26,9 +29,11 @@ async function workspace(page: Page) {
     created_at: "2026-01-01T00:00:00Z",
   };
   await page.route("**/auth/v1/**", async (route) => {
+    if (offline) return route.abort("internetdisconnected");
     await route.fulfill({ json: user });
   });
   await page.route("**/rest/v1/**", async (route) => {
+    if (offline) return route.abort("internetdisconnected");
     const url = new URL(route.request().url());
     const path = url.pathname.split("/").at(-1);
     const payload = route.request().postDataJSON();
@@ -39,6 +44,9 @@ async function workspace(page: Page) {
     else if (path === "list_invoices") response = queryInvoices(data, q);
     else if (path === "list_expenses") response = queryExpenses(data, q);
     else if (path === "list_ledger") response = queryLedger(data, q);
+    else if (path === "period_summary")
+      response = summarisePeriod(data, q.from, q.to);
+    else if (path === "credit_notes") response = [];
     else if (path === "record_payment") {
       data.payments = [...data.payments.filter((p) => p.id !== q.id), q];
       response = null;
@@ -131,6 +139,10 @@ async function workspace(page: Page) {
     },
     delayPayments: (value: number) => {
       paymentsDelay = value;
+    },
+    setOffline: async (value: boolean) => {
+      offline = value;
+      await page.context().setOffline(value);
     },
   };
 }
@@ -322,4 +334,37 @@ test("saving a stale draft never overwrites an expense already on the server", a
   expect(saved).toHaveLength(1);
   expect(saved[0].description).toBe(existing.description);
   expect(saved[0].amount).toBe(existing.amount);
+});
+
+test("a save that fails for want of signal goes through by itself when it returns", async ({
+  page,
+}) => {
+  const mock = await workspace(page);
+  await page.getByRole("button", { name: "Add expense", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByLabel("Description", { exact: true })
+    .fill("Offline receipt");
+  await dialog.getByLabel("Amount (MUR)").fill("42");
+  await mock.setOffline(true);
+  await expect(page.locator(".offline-banner")).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Save expense", exact: true })
+    .click();
+  await expect(dialog.getByRole("alert")).toContainText("No connection");
+  await expect(dialog.locator(".waiting-note")).toBeVisible();
+  // Nothing reached the server, and nothing typed was lost.
+  expect(
+    mock.data.expenses.some((e) => e.description === "Offline receipt"),
+  ).toBe(false);
+  await expect(dialog.getByLabel("Description", { exact: true })).toHaveValue(
+    "Offline receipt",
+  );
+  await mock.setOffline(false);
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".toast")).toContainText("Expense recorded");
+  await expect(page.locator(".offline-banner")).toHaveCount(0);
+  expect(
+    mock.data.expenses.filter((e) => e.description === "Offline receipt"),
+  ).toHaveLength(1);
 });

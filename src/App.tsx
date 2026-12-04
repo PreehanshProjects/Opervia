@@ -6,6 +6,7 @@ import {
   Contrast,
   Copy,
   Download,
+  FileMinus,
   Pencil,
   Plus,
   Printer,
@@ -22,6 +23,7 @@ import {
   type Invoice,
   type InvoiceInput,
   type InvoiceRow,
+  type CreditNote,
   emptyData,
   defaultBusiness,
   today,
@@ -43,6 +45,8 @@ import {
   queryExpenses,
   queryLedger,
   summarise,
+  summarisePeriod,
+  monthSpan,
   type ExpenseQuery,
   type InvoiceQuery,
   type LedgerQuery,
@@ -78,21 +82,26 @@ import InvoiceForm from "./forms/InvoiceForm";
 import ReceivePayment from "./forms/ReceivePayment";
 import OpeningPaymentForm from "./forms/OpeningPaymentForm";
 import SectionTabs from "./components/SectionTabs";
+import { useOnline } from "./lib/useOnline";
 import {
+  creditNoteMessage,
   invoiceMessage,
+  safeFilename,
   openOutside,
-  paperPdf,
   reminderMessage,
   sharePdf,
   telLink,
   whatsappLink,
 } from "./lib/send";
 import Late, { groupLate } from "./pages/Late";
+import { creditNotePdf, invoicePdf } from "./lib/pdf";
+import CreditNoteForm from "./forms/CreditNoteForm";
+import CreditNotePrint from "./CreditNotePrint";
 import { useExpenseDraft } from "./lib/useExpenseDraft";
 import PaymentForm from "./forms/PaymentForm";
 import ExpenseForm from "./forms/ExpenseForm";
 import { clearRescuedDraft, hasRescuedDraft } from "./lib/draft";
-import { errorText } from "./lib/errors";
+import { errorText, isConnectionError } from "./lib/errors";
 import { useDebounced, useQuery } from "./lib/useQuery";
 import Pager from "./components/Pager";
 import FilterBar from "./components/FilterBar";
@@ -192,6 +201,9 @@ export default function App() {
   // Sending an invoice: the PDF is being made, or is made and waiting for the
   // tap a browser insists on before it will open the share sheet.
   const [sending, setSending] = useState(false);
+  // Credit notes on the open invoice: the form, and the one being viewed.
+  const [creditOpen, setCreditOpen] = useState(false);
+  const [creditView, setCreditView] = useState<CreditNote | null>(null);
   const [sendReady, setSendReady] = useState<{
     blob: Blob;
     filename: string;
@@ -380,12 +392,17 @@ export default function App() {
     null,
   );
   const [canRetry, setCanRetry] = useState(false);
+  // The last save failed for want of a signal, and should go again on its own
+  // when the connection returns. Safe because every write carries its own id.
+  const [waitingForSignal, setWaitingForSignal] = useState(false);
+  const online = useOnline();
   async function act(work: () => Promise<void>, success: string) {
     if (busy) return;
     lastWrite.current = { work, success };
     setBusy(true);
     setError("");
     setCanRetry(false);
+    setWaitingForSignal(false);
     try {
       await work();
       setNotice(success);
@@ -394,13 +411,20 @@ export default function App() {
       setDataVersion((v) => v + 1);
       return true;
     } catch (e) {
-      setError(errorText(e));
+      const offline = !demo && isConnectionError(e);
+      setError(
+        offline
+          ? "No connection, so this has not been saved yet. Everything you entered is still here."
+          : errorText(e),
+      );
       setCanRetry(true);
+      setWaitingForSignal(offline);
       return false;
     } finally {
       setBusy(false);
     }
   }
+
   async function retryWrite() {
     const last = lastWrite.current;
     if (!last || busy) return;
@@ -710,8 +734,7 @@ export default function App() {
   }
   /** The invoice as a PDF, to WhatsApp or wherever the share sheet offers. */
   async function sendInvoice(invoice: Invoice) {
-    const paper = document.querySelector<HTMLElement>(".modal .invoice-paper");
-    if (!paper || sending) return;
+    if (sending) return;
     setSending(true);
     setError("");
     try {
@@ -719,22 +742,62 @@ export default function App() {
         data.customers.find((c) => c.id === invoice.customer_id) ??
         invoice.customer;
       const job = {
-        blob: await paperPdf(paper),
-        filename: `${invoice.number} ${invoice.customer.name}.pdf`.replace(
-          /[\/:*?"<>|]/g,
-          "",
+        blob: await invoicePdf({
+          invoice,
+          payments: invoicePayments,
+          credits: invoiceCredits,
+          logo: data.business.logo,
+          mono,
+        }),
+        filename: safeFilename(
+          `${invoice.number} ${invoice.customer.name}.pdf`,
         ),
         text: invoiceMessage({
           business: invoice.business,
           customer: invoice.customer.name,
           number: invoice.number,
           total: Number(invoice.total),
-          balance: balance(invoice, invoicePayments),
+          balance: balance(invoice, invoicePayments, invoiceCredits),
           due: invoice.due_date,
         }),
         phone: customer.phone,
       };
       await finishSend(job);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setSending(false);
+    }
+  }
+  /** A credit note as a PDF, the same way an invoice goes out. */
+  async function sendCreditNote(note: CreditNote, invoice: Invoice) {
+    if (sending) return;
+    setSending(true);
+    setError("");
+    try {
+      const customer =
+        data.customers.find((c) => c.id === invoice.customer_id) ??
+        invoice.customer;
+      await finishSend({
+        blob: await creditNotePdf({
+          note,
+          invoice,
+          payments: invoicePayments,
+          credits: invoiceCredits,
+          logo: data.business.logo,
+          mono,
+        }),
+        filename: safeFilename(`${note.number} ${invoice.customer.name}.pdf`),
+        text: creditNoteMessage({
+          business: invoice.business,
+          customer: invoice.customer.name,
+          number: note.number,
+          invoice: invoice.number,
+          amount: note.amount,
+          balance: balance(invoice, invoicePayments, invoiceCredits),
+        }),
+        phone: customer.phone,
+      });
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -783,6 +846,8 @@ export default function App() {
   function closeModal() {
     if (busy) return;
     setSendReady(null);
+    setCreditOpen(false);
+    setCreditView(null);
     setModal(null);
     setSelected(null);
     setReceiveOpening(null);
@@ -830,13 +895,24 @@ export default function App() {
   // loadReference carries none: counting data.invoices in the browser returns
   // zero for everyone, which is what used to offer Delete on a customer with a
   // shelf of invoices. Null while it is still being fetched.
+  // Whose books the lists below belong to. Part of every list query's key, so
+  // signing in fetches afresh, and its scope, so one account's rows are never
+  // shown under another's.
+  const who = demo ? "demo" : (session?.user.id ?? "");
   const customerInvoices = useQuery(
     () =>
       demo
         ? Promise.resolve(invoiceCountFor(customerEdit!.id, data.invoices))
         : api.countCustomerInvoices(customerEdit!.id),
-    JSON.stringify(["customer-invoices", customerEdit?.id, demo, dataVersion]),
+    JSON.stringify([
+      who,
+      "customer-invoices",
+      customerEdit?.id,
+      demo,
+      dataVersion,
+    ]),
     !!customerEdit,
+    who,
   );
   const customerInvoiceCount = customerEdit ? customerInvoices.data : 0;
   // Invoices: one page, filtered and counted on the server.
@@ -854,8 +930,9 @@ export default function App() {
       demo
         ? Promise.resolve(queryInvoices(data, invoiceQuery))
         : api.listInvoices(invoiceQuery),
-    JSON.stringify([invoiceQuery, demo, dataVersion, page === "Invoices"]),
+    JSON.stringify([who, invoiceQuery, demo, dataVersion, page === "Invoices"]),
     page === "Invoices" || page === "Overview",
+    who,
   );
   // Overview shows the five most recent, unfiltered.
   const recentQuery: InvoiceQuery = { limit: 5, offset: 0 };
@@ -864,8 +941,9 @@ export default function App() {
       demo
         ? Promise.resolve(queryInvoices(data, recentQuery))
         : api.listInvoices(recentQuery),
-    JSON.stringify(["recent", demo, dataVersion]),
-    page === "Overview",
+    JSON.stringify([who, "recent", demo, dataVersion]),
+    page === "Overview" && (demo || !!session),
+    who,
   );
   const expenseQuery: ExpenseQuery = {
     category: expenseCategory,
@@ -880,8 +958,9 @@ export default function App() {
       demo
         ? Promise.resolve(queryExpenses(data, expenseQuery))
         : api.listExpenses(expenseQuery),
-    JSON.stringify([expenseQuery, demo, dataVersion]),
+    JSON.stringify([who, expenseQuery, demo, dataVersion]),
     page === "Expenses",
+    who,
   );
   // Suggestions are a small, separate query: a filtered list is not expense history.
   // Tag the result with its account so cached suggestions never cross a sign-in.
@@ -891,8 +970,9 @@ export default function App() {
       const result = await api.listExpenses({ limit: 12, offset: 0 });
       return { owner, rows: result.rows };
     },
-    JSON.stringify([session?.user.id, dataVersion]),
+    JSON.stringify([who, session?.user.id, dataVersion]),
     !!session && !demo && modal === "expense" && !expenseEdit,
+    who,
   );
   // What the invoice form recalls units and prices from. data.invoices is
   // empty when signed in, so the most recent invoices are fetched instead.
@@ -902,10 +982,41 @@ export default function App() {
       const result = await api.listInvoices({ limit: 200, offset: 0 });
       return { owner, rows: result.rows as Invoice[] };
     },
-    JSON.stringify(["recent-invoices", session?.user.id, dataVersion]),
+    JSON.stringify([who, "recent-invoices", session?.user.id, dataVersion]),
     !!session && !demo && modal === "invoice" && (!selected || editing),
+    who,
   );
   const ledgerSelected = data.customers.find((c) => c.id === ledgerCustomer);
+  // This month against last, for Home. From the server when signed in; a
+  // server without period_summary() errors here, and Home keeps all-time.
+  const periodQuery = useQuery(
+    async () => {
+      const now = monthSpan(today());
+      const last = monthSpan(today(), -1);
+      const label = (from: string) =>
+        new Date(`${from}T12:00:00`).toLocaleDateString("en-GB", {
+          month: "long",
+        });
+      const [a, b] = demo
+        ? [
+            summarisePeriod(data, now.from, now.to),
+            summarisePeriod(data, last.from, last.to),
+          ]
+        : await Promise.all([
+            api.periodSummary(now.from, now.to),
+            api.periodSummary(last.from, last.to),
+          ]);
+      return {
+        now: a,
+        last: b,
+        nowLabel: label(now.from),
+        lastLabel: label(last.from),
+      };
+    },
+    JSON.stringify([who, "period", demo, dataVersion, today()]),
+    page === "Overview" && (demo || !!session),
+    who,
+  );
   // First run: the three things between a new account and a printed invoice.
   // Hidden in the demo, and for good once all three are done.
   const setupSteps = (() => {
@@ -933,8 +1044,9 @@ export default function App() {
       demo
         ? Promise.resolve(queryLedger(data, ledgerQuery))
         : api.listLedger(ledgerQuery),
-    JSON.stringify([ledgerQuery, demo, dataVersion]),
+    JSON.stringify([who, ledgerQuery, demo, dataVersion]),
     page === "Ledger",
+    who,
   );
   const transactionsQuery: LedgerQuery = {
     mode: "cash",
@@ -952,8 +1064,15 @@ export default function App() {
         ? queryLedger(data, transactionsQuery)
         : await api.listLedger(transactionsQuery),
     }),
-    JSON.stringify([transactionsQuery, demo, session?.user.id, dataVersion]),
+    JSON.stringify([
+      who,
+      transactionsQuery,
+      demo,
+      session?.user.id,
+      dataVersion,
+    ]),
     page === "Transactions",
+    who,
   );
   const visibleTransactions =
     transactionsPage.data?.scope === transactionScope
@@ -976,16 +1095,18 @@ export default function App() {
             ),
           )
         : api.loadCustomerBalances(),
-    JSON.stringify(["balances", demo, dataVersion]),
+    JSON.stringify([who, "balances", demo, dataVersion]),
     page === "Customers",
+    who,
   );
   const customerBalances = balanceQuery.data ?? {};
   // data.payments is empty when signed in, so opening payments are fetched for
   // the customer cards' "owed from before Opervia" note.
   const openingPaymentsAll = useQuery(
     () => (demo ? Promise.resolve(data.payments) : api.getOpeningPayments()),
-    JSON.stringify(["opening-payments", demo, dataVersion]),
+    JSON.stringify([who, "opening-payments", demo, dataVersion]),
     page === "Customers" || modal === "receive",
+    who,
   );
   /** What each customer still owes from before Opervia, once known. */
   // Who's late: every overdue invoice, aged and grouped by customer. Fetched in
@@ -997,8 +1118,9 @@ export default function App() {
         : allMatching((limit, offset) =>
             api.listInvoices({ status: "Overdue", limit, offset }),
           ),
-    JSON.stringify(["late", demo, dataVersion]),
+    JSON.stringify([who, "late", demo, dataVersion]),
     page === "Late",
+    who,
   );
   const lateRows = lateQuery.data
     ? groupLate(lateQuery.data as InvoiceRow[], data.customers)
@@ -1023,21 +1145,35 @@ export default function App() {
   const invoiceSubject = JSON.stringify([transactionScope, selected?.id]);
   const invoiceKey = JSON.stringify([invoiceSubject, dataVersion]);
   const invoicePaymentQuery = useQuery(
-    async () => ({
-      subject: invoiceSubject,
-      payments: await api.getPayments(selected!.id),
-    }),
+    async () => {
+      const [payments, credits] = await Promise.all([
+        api.getPayments(selected!.id),
+        // Before the credit-notes migration is run the table does not exist.
+        // The invoice still opens; credit notes are simply not offered.
+        api.getCreditNotes(selected!.id).catch(() => null),
+      ]);
+      return { subject: invoiceSubject, payments, credits };
+    },
     invoiceKey,
     !!selected &&
       !demo &&
       !!session &&
       (modal === "invoice" || modal === "receive"),
+    who,
   );
   const invoicePayments = demo
     ? data.payments
     : invoicePaymentQuery.data?.subject === invoiceSubject
       ? invoicePaymentQuery.data.payments
       : [];
+  const invoiceCredits: CreditNote[] = demo
+    ? (data.creditNotes ?? [])
+    : invoicePaymentQuery.data?.subject === invoiceSubject
+      ? (invoicePaymentQuery.data.credits ?? [])
+      : [];
+  /** False only while the server has no credit_notes table yet. */
+  const creditNotesAvailable =
+    demo || invoicePaymentQuery.data?.credits !== null;
   const invoicePaymentsReady =
     demo ||
     (invoicePaymentQuery.data?.subject === invoiceSubject &&
@@ -1058,6 +1194,7 @@ export default function App() {
     }),
     openingKey,
     !!openingCustomerId && !demo && !!session && modal === "customer",
+    who,
   );
   const openingPaymentsReady =
     demo ||
@@ -1122,6 +1259,8 @@ export default function App() {
   const openInvoice = (i: Invoice) => {
     setSelected(i);
     setPaymentOpen(false);
+    setCreditOpen(false);
+    setCreditView(null);
     setEditing(false);
     setModal("invoice");
   };
@@ -1175,6 +1314,12 @@ export default function App() {
           go={go}
           logout={logout}
         />
+        {!demo && !online && (
+          <div className="offline-banner" role="status">
+            No connection. You can keep filling in forms; anything that fails to
+            save will go through by itself when the signal is back.
+          </div>
+        )}
         {demo && (
           <div className="demo-banner">
             <span className="demo-long">
@@ -1353,6 +1498,7 @@ export default function App() {
                 <Overview
                   demo={demo}
                   setup={setupSteps}
+                  period={periodQuery.error ? null : periodQuery.data}
                   totals={figures}
                   recent={recentPage.data?.rows ?? []}
                   loading={recentPage.loading}
@@ -1695,6 +1841,7 @@ export default function App() {
             <WriteError
               error={error}
               canRetry={canRetry}
+              waiting={waitingForSignal}
               busy={busy}
               onRetry={retryWrite}
               safe="Trying again will not create a second customer."
@@ -1800,16 +1947,19 @@ export default function App() {
                   Choose another invoice
                 </button>
               </div>
-              {balance(selected, invoicePayments) > 0 && !selected.voided ? (
+              {balance(selected, invoicePayments, invoiceCredits) > 0 &&
+              !selected.voided ? (
                 <PaymentForm
                   invoice={selected}
                   payments={invoicePayments}
+                  credits={invoiceCredits}
                   busy={busy || invoicePaymentsStale}
                   onSave={async (payment) => {
                     const ok = await act(async () => {
                       if (
                         payment.amount <= 0 ||
-                        payment.amount > balance(selected, invoicePayments)
+                        payment.amount >
+                          balance(selected, invoicePayments, invoiceCredits)
                       )
                         throw new Error(
                           "Enter an amount up to the outstanding balance.",
@@ -1839,6 +1989,7 @@ export default function App() {
                 <WriteError
                   error={error}
                   canRetry={canRetry}
+                  waiting={waitingForSignal}
                   busy={busy}
                   onRetry={async () => {
                     if (await retryWrite()) closeModal();
@@ -1992,6 +2143,7 @@ export default function App() {
             <WriteError
               error={error}
               canRetry={canRetry}
+              waiting={waitingForSignal}
               busy={busy}
               onRetry={async () => {
                 if (await retryWrite()) {
@@ -2105,13 +2257,14 @@ export default function App() {
             <>
               <div className="print-toolbar">
                 <span
-                  className={`badge ${status(currentInvoice, invoicePayments).toLowerCase()}`}
+                  className={`badge ${status(currentInvoice, invoicePayments, invoiceCredits).toLowerCase()}`}
                 >
-                  {status(currentInvoice, invoicePayments)}
+                  {status(currentInvoice, invoicePayments, invoiceCredits)}
                 </span>
                 <div className="button-row">
                   {!currentInvoice.voided &&
-                    balance(currentInvoice, invoicePayments) > 0 && (
+                    balance(currentInvoice, invoicePayments, invoiceCredits) >
+                      0 && (
                       <button
                         type="button"
                         className="btn primary"
@@ -2161,7 +2314,11 @@ export default function App() {
                     <Copy size={16} />
                     Invoice again
                   </button>
-                  {canEditInvoice(currentInvoice, invoicePayments) && (
+                  {canEditInvoice(
+                    currentInvoice,
+                    invoicePayments,
+                    invoiceCredits,
+                  ) && (
                     <button
                       type="button"
                       className="btn secondary"
@@ -2176,8 +2333,36 @@ export default function App() {
                       Edit
                     </button>
                   )}
+                  {creditNotesAvailable &&
+                    !currentInvoice.voided &&
+                    !canEditInvoice(
+                      currentInvoice,
+                      invoicePayments,
+                      invoiceCredits,
+                    ) &&
+                    balance(currentInvoice, invoicePayments, invoiceCredits) >
+                      0 && (
+                      <button
+                        type="button"
+                        className="btn secondary"
+                        aria-expanded={creditOpen}
+                        aria-controls="credit-form"
+                        disabled={busy}
+                        onClick={() => {
+                          setCreditOpen((v) => !v);
+                          setPaymentOpen(false);
+                          setError("");
+                        }}
+                      >
+                        <FileMinus size={16} />
+                        {creditOpen ? "Close credit note" : "Credit note"}
+                      </button>
+                    )}
                   {!currentInvoice.voided &&
-                    paid(currentInvoice, invoicePayments) === 0 && (
+                    paid(currentInvoice, invoicePayments) === 0 &&
+                    !invoiceCredits.some(
+                      (c) => c.invoice_id === currentInvoice.id,
+                    ) && (
                       <button
                         className="btn danger"
                         disabled={busy}
@@ -2191,7 +2376,11 @@ export default function App() {
                         Void
                       </button>
                     )}
-                  {canDeleteInvoice(currentInvoice, invoicePayments) && (
+                  {canDeleteInvoice(
+                    currentInvoice,
+                    invoicePayments,
+                    invoiceCredits,
+                  ) && (
                     <button
                       className="btn danger"
                       disabled={busy}
@@ -2212,13 +2401,18 @@ export default function App() {
                 <PaymentForm
                   invoice={currentInvoice}
                   payments={invoicePayments}
+                  credits={invoiceCredits}
                   busy={busy || invoicePaymentsStale}
                   onSave={async (payment) => {
                     const ok = await act(async () => {
                       if (
                         payment.amount <= 0 ||
                         payment.amount >
-                          balance(currentInvoice, invoicePayments)
+                          balance(
+                            currentInvoice,
+                            invoicePayments,
+                            invoiceCredits,
+                          )
                       )
                         throw new Error(
                           "Payment must be positive and no greater than the balance.",
@@ -2245,19 +2439,146 @@ export default function App() {
                 <WriteError
                   error={error}
                   canRetry={canRetry}
+                  waiting={waitingForSignal}
                   busy={busy}
                   onRetry={retryWrite}
                   safe="Trying again will not record the payment twice."
                 />
               )}
-              <div className="print-area">
-                <InvoicePrint
+              {creditOpen && (
+                <CreditNoteForm
                   invoice={currentInvoice}
-                  business={data.business}
-                  payments={invoicePayments}
-                  mono={mono}
+                  owed={balance(
+                    currentInvoice,
+                    invoicePayments,
+                    invoiceCredits,
+                  )}
+                  busy={busy || invoicePaymentsStale}
+                  onSave={async (note) => {
+                    const owed = balance(
+                      currentInvoice,
+                      invoicePayments,
+                      invoiceCredits,
+                    );
+                    const ok = await act(async () => {
+                      if (note.amount <= 0 || note.amount > owed)
+                        throw new Error(
+                          "A credit note cannot be more than what is still owed.",
+                        );
+                      if (!note.reason)
+                        throw new Error("Give a reason for the credit note.");
+                      if (demo)
+                        setData((d) => {
+                          const list = d.creditNotes ?? [];
+                          // A second tap before busy renders must not issue two.
+                          if (list.some((c) => c.id === note.id)) return d;
+                          return {
+                            ...d,
+                            creditNotes: [
+                              ...list,
+                              {
+                                ...note,
+                                number: `CN-${1001 + list.length}`,
+                                customer_id: currentInvoice.customer_id,
+                              },
+                            ],
+                          };
+                        });
+                      else {
+                        await api.createCreditNote(note);
+                        await sync();
+                      }
+                    }, "Credit note issued");
+                    if (ok) setCreditOpen(false);
+                    return !!ok;
+                  }}
                 />
+              )}
+              {creditView && (
+                <div className="credit-view-bar" role="status">
+                  <span>
+                    Showing credit note <b>{creditView.number}</b>
+                  </span>
+                  <div className="button-row">
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      disabled={sending}
+                      onClick={() =>
+                        void sendCreditNote(creditView, currentInvoice)
+                      }
+                    >
+                      <Send size={16} />
+                      {sending ? "Preparing PDF…" : "Send on WhatsApp"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      onClick={() => void print(creditView.number)}
+                    >
+                      <Printer size={16} />
+                      Print / Save PDF
+                    </button>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setCreditView(null)}
+                    >
+                      <ArrowLeft size={15} />
+                      Back to invoice
+                    </button>
+                  </div>
+                </div>
+              )}
+              <div className="print-area">
+                {creditView ? (
+                  <CreditNotePrint
+                    note={creditView}
+                    invoice={currentInvoice}
+                    business={data.business}
+                    payments={invoicePayments}
+                    credits={invoiceCredits}
+                    mono={mono}
+                  />
+                ) : (
+                  <InvoicePrint
+                    invoice={currentInvoice}
+                    business={data.business}
+                    payments={invoicePayments}
+                    credits={invoiceCredits}
+                    mono={mono}
+                  />
+                )}
               </div>
+              {invoiceCredits.some(
+                (c) => c.invoice_id === currentInvoice.id,
+              ) && (
+                <div className="payment-history credit-history">
+                  <h3>Credit notes</h3>
+                  {invoiceCredits
+                    .filter((c) => c.invoice_id === currentInvoice.id)
+                    .map((c) => (
+                      <div key={c.id}>
+                        <span>
+                          <b>{c.number}</b> · {dateLabel(c.date)} · {c.reason}
+                        </span>
+                        <b>−{money(c.amount)}</b>
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() => {
+                            setCreditView(c);
+                            document
+                              .querySelector(".modal-body")
+                              ?.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                        >
+                          View {c.number}
+                        </button>
+                      </div>
+                    ))}
+                </div>
+              )}
               {invoicePayments.some(
                 (p) => p.invoice_id === currentInvoice.id,
               ) && (
@@ -2360,6 +2681,7 @@ export default function App() {
                 <WriteError
                   error={error}
                   canRetry={canRetry}
+                  waiting={waitingForSignal}
                   busy={busy}
                   onRetry={retryWrite}
                   safe="Trying again is safe — this invoice cannot be created twice."
@@ -2387,6 +2709,7 @@ export default function App() {
               <WriteError
                 error={error}
                 canRetry={canRetry}
+                waiting={waitingForSignal}
                 busy={busy}
                 onRetry={retryWrite}
                 safe="Trying again will not void it twice."
@@ -2423,6 +2746,7 @@ export default function App() {
               <WriteError
                 error={error}
                 canRetry={canRetry}
+                waiting={waitingForSignal}
                 busy={busy}
                 onRetry={retryWrite}
                 safe="Trying again is safe."
@@ -2478,6 +2802,7 @@ export default function App() {
               <WriteError
                 error={error}
                 canRetry={canRetry}
+                waiting={waitingForSignal}
                 busy={busy}
                 onRetry={retryWrite}
                 safe="Trying again is safe."
@@ -2509,6 +2834,7 @@ export default function App() {
               <WriteError
                 error={error}
                 canRetry={canRetry}
+                waiting={waitingForSignal}
                 busy={busy}
                 onRetry={retryWrite}
                 safe="Trying again is safe."

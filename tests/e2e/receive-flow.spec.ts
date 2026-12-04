@@ -76,6 +76,8 @@ test("an invoice item's section stays open while it is emptied", async ({
 
 test("the overview counts one expense in the singular", async ({ page }) => {
   await demo(page);
-  // Phones show the figure without its hint; the wording is what is tested.
+  // The count belongs to the all-time view; phones show the figure without
+  // its hint, so the wording is what is tested.
+  await page.getByRole("button", { name: "All time" }).click();
   await expect(page.getByText("1 expense recorded")).toBeAttached();
 });

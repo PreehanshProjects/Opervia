@@ -55,3 +55,21 @@ export function errorText(e: unknown) {
   if (!raw) return "Something went wrong. Please try again.";
   return plainError(raw) ?? raw;
 }
+
+/**
+ * A failure of the connection rather than of the record: nothing reached the
+ * server, or no answer came back. Every write in Opervia carries its own id, so
+ * repeating one of these can never record it twice.
+ */
+export function isConnectionError(e: unknown) {
+  if (typeof navigator !== "undefined" && !navigator.onLine) return true;
+  const raw =
+    e instanceof Error
+      ? e.message
+      : typeof e === "object" && e && "message" in e
+        ? String(e.message)
+        : String(e ?? "");
+  return /failed to fetch|network ?error|fetch failed|ERR_INTERNET|ERR_NETWORK|timeout|timed out|ETIMEDOUT|load failed/i.test(
+    raw,
+  );
+}

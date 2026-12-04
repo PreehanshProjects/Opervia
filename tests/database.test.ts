@@ -52,6 +52,7 @@ beforeAll(async () => {
     "202609160003_delete_customer.sql",
     "202609160004_cash_book.sql",
     "202609160005_ledger_search_and_totals.sql",
+    "202612040001_credit_notes_and_periods.sql",
   ])
     await db.exec(
       readFileSync(
@@ -1067,5 +1068,224 @@ describe.sequential("expense batch writes", () => {
         )
       ).rows,
     ).toHaveLength(0);
+  });
+});
+
+describe.sequential("credit notes", () => {
+  const cust = "10000000-0000-4000-8000-0000000000c1";
+  const cnInv = "20000000-0000-4000-8000-0000000000c1";
+  const note = (id: string, amount: number, extra = {}) => ({
+    id,
+    invoice_id: cnInv,
+    date: "2026-02-15",
+    amount,
+    reason: "Two crates returned damaged",
+    ...extra,
+  });
+  const row = async () =>
+    (
+      await db.query<{ list: { rows: Record<string, unknown>[] } }>(
+        "select public.list_invoices($1::jsonb) as list",
+        [JSON.stringify({ search: "", limit: 200 })],
+      )
+    ).rows[0].list.rows.find((r) => r.id === cnInv)!;
+  const summary = async () =>
+    (
+      await db.query<{ s: Record<string, number> }>(
+        "select public.workspace_summary() as s",
+      )
+    ).rows[0].s;
+  const crates = (id: string, price: number) => ({
+    id,
+    customer_id: cust,
+    date: "2026-02-01",
+    due_date: "2099-02-01",
+    items: [
+      { description: "Crates", quantity: 1, price, unit: "box", section: "" },
+    ],
+    notes: "",
+    tax_rate: 0,
+    deposit: 0,
+    method: "Cash",
+  });
+  let before: Record<string, number>;
+  beforeAll(async () => {
+    await asUser(userA);
+    await db.query(
+      "insert into public.customers(id,owner_id,name) values($1,$2,$3)",
+      [cust, userA, "Credit Customer"],
+    );
+    await rpc("create_invoice", crates(cnInv, 100));
+    before = await summary();
+  });
+
+  it("issues a numbered credit note that reduces what is owed", async () => {
+    await asUser(userA);
+    await rpc(
+      "create_credit_note",
+      note("40000000-0000-4000-8000-000000000001", 30),
+    );
+    const { rows } = await db.query<{ number: string }>(
+      "select number from public.credit_notes where invoice_id=$1",
+      [cnInv],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].number).toMatch(/^CN-\d+$/);
+    const r = await row();
+    expect(Number(r.balance_due)).toBe(70);
+    expect(Number(r.credited)).toBe(30);
+    expect(r.derived_status).toBe("Partial");
+    expect(Number((await summary()).invoiceOutstanding)).toBeCloseTo(
+      Number(before.invoiceOutstanding) - 30,
+      2,
+    );
+    const balances = (
+      await db.query<{ b: Record<string, number> }>(
+        "select public.customer_balances() as b",
+      )
+    ).rows[0].b;
+    expect(Number(balances[cust])).toBe(70);
+  });
+
+  it("is idempotent when retried with the same id", async () => {
+    await rpc(
+      "create_credit_note",
+      note("40000000-0000-4000-8000-000000000001", 30),
+    );
+    expect(
+      (
+        await db.query(
+          "select id from public.credit_notes where invoice_id=$1",
+          [cnInv],
+        )
+      ).rows,
+    ).toHaveLength(1);
+  });
+
+  it("never credits more than is owed, and payments respect credits", async () => {
+    await expect(
+      rpc(
+        "create_credit_note",
+        note("40000000-0000-4000-8000-000000000002", 70.01),
+      ),
+    ).rejects.toThrow("cannot be more than what is still owed");
+    const pay = (id: string, amount: number) => ({
+      id,
+      invoice_id: cnInv,
+      date: "2026-02-16",
+      amount,
+      method: "Cash",
+      reference: "",
+    });
+    await expect(
+      rpc("record_payment", pay("30000000-0000-4000-8000-0000000000c1", 70.01)),
+    ).rejects.toThrow("Payment exceeds balance");
+    await rpc("record_payment", pay("30000000-0000-4000-8000-0000000000c2", 70));
+    const r = await row();
+    expect(Number(r.balance_due)).toBe(0);
+    expect(r.derived_status).toBe("Credited");
+    await expect(
+      rpc(
+        "create_credit_note",
+        note("40000000-0000-4000-8000-000000000003", 0.01),
+      ),
+    ).rejects.toThrow("cannot be more than what is still owed");
+  });
+
+  it("validates the reason, amount and date, and pins its invoice", async () => {
+    await asUser(userA);
+    const fresh = "20000000-0000-4000-8000-0000000000c2";
+    await rpc("create_invoice", crates(fresh, 50));
+    const base = {
+      invoice_id: fresh,
+      date: "2026-02-15",
+      amount: 10,
+      reason: "Short delivery",
+    };
+    const id = (n: number) => `40000000-0000-4000-8000-0000000000${n}`;
+    await expect(
+      rpc("create_credit_note", { ...base, id: id(10), reason: "  " }),
+    ).rejects.toThrow("Give a reason");
+    await expect(
+      rpc("create_credit_note", { ...base, id: id(11), amount: 1.005 }),
+    ).rejects.toThrow("valid credit amount");
+    await expect(
+      rpc("create_credit_note", { ...base, id: id(12), date: "2026-01-01" }),
+    ).rejects.toThrow("between the invoice date and today");
+    await expect(
+      rpc("create_credit_note", { ...base, id: id(13), date: "2999-01-01" }),
+    ).rejects.toThrow("between the invoice date and today");
+    await rpc("create_credit_note", { ...base, id: id(14) });
+    await expect(
+      db.query("select public.void_invoice($1)", [fresh]),
+    ).rejects.toThrow("with a credit note cannot be voided");
+    await expect(
+      db.query("select public.delete_invoice($1)", [fresh]),
+    ).rejects.toThrow("credit note stays on record");
+    await expect(rpc("update_invoice", crates(fresh, 60))).rejects.toThrow(
+      "with a credit note cannot be edited",
+    );
+  });
+
+  it("shows in the account ledger and never in the cash book", async () => {
+    const ledger = async (mode: string) =>
+      (
+        await db.query<{ l: { rows: { type: string }[] } }>(
+          "select public.list_ledger($1::jsonb) as l",
+          [JSON.stringify({ mode, customer_id: cust, limit: 500 })],
+        )
+      ).rows[0].l.rows;
+    expect(
+      (await ledger("account")).filter((r) => r.type === "Credit"),
+    ).toHaveLength(2);
+    expect((await ledger("cash")).some((r) => r.type === "Credit")).toBe(
+      false,
+    );
+  });
+
+  it("is read-only to the browser and invisible to other accounts", async () => {
+    await asUser(userA);
+    await expect(
+      db.query(
+        "insert into public.credit_notes(id,owner_id,number,invoice_id,customer_id,date,amount,reason) values(gen_random_uuid(),$1,'CN-X',$2,$3,'2026-02-15',1,'x')",
+        [userA, cnInv, cust],
+      ),
+    ).rejects.toThrow(/permission denied/);
+    await asUser(userB);
+    expect(
+      (await db.query("select * from public.credit_notes")).rows,
+    ).toHaveLength(0);
+    await expect(
+      rpc(
+        "create_credit_note",
+        note("40000000-0000-4000-8000-000000000020", 1),
+      ),
+    ).rejects.toThrow("Active invoice not found");
+  });
+
+  it("sums a period: billed, credited, received and spent", async () => {
+    await asUser(userA);
+    const period = async (from: string, to: string) =>
+      (
+        await db.query<{ p: Record<string, number> }>(
+          "select public.period_summary($1::jsonb) as p",
+          [JSON.stringify({ from, to })],
+        )
+      ).rows[0].p;
+    const feb = await period("2026-02-01", "2026-02-28");
+    expect(Number(feb.credited)).toBe(40);
+    expect(Number(feb.billed)).toBeGreaterThanOrEqual(150);
+    expect(Number(feb.received)).toBeGreaterThanOrEqual(70);
+    expect(await period("2030-01-01", "2030-01-31")).toMatchObject({
+      billed: 0,
+      credited: 0,
+      received: 0,
+      expenses: 0,
+      invoices: 0,
+    });
+    await asUser(userB);
+    expect(
+      Number((await period("2026-02-01", "2026-02-28")).credited),
+    ).toBe(0);
   });
 });

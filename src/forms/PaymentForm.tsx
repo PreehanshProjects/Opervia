@@ -7,16 +7,20 @@ import {
   today,
   type Invoice,
   type Payment,
+  type CreditNote,
 } from "../domain";
 
 export default function PaymentForm({
   invoice,
   payments,
+  credits = [],
   busy,
   onSave,
 }: {
   invoice: Invoice;
   payments: Payment[];
+  /** Credit notes against the invoice: they reduce what can be paid. */
+  credits?: CreditNote[];
   busy: boolean;
   onSave: (p: Payment) => Promise<void>;
 }) {
@@ -24,7 +28,7 @@ export default function PaymentForm({
     id: crypto.randomUUID(),
     invoice_id: invoice.id,
     date: today(),
-    amount: balance(invoice, payments),
+    amount: balance(invoice, payments, credits),
     method: "Cash",
     reference: "",
   });
@@ -48,8 +52,9 @@ export default function PaymentForm({
     >
       <div className="form-grid three">
         <p className="payment-context full">
-          Outstanding balance: <b>{money(balance(invoice, payments))}</b>. Enter
-          the amount received below.
+          Outstanding balance:{" "}
+          <b>{money(balance(invoice, payments, credits))}</b>. Enter the amount
+          received below.
         </p>
         <label>
           Amount (MUR)
@@ -57,7 +62,7 @@ export default function PaymentForm({
             ref={amountRef}
             required
             min="0.01"
-            max={balance(invoice, payments)}
+            max={balance(invoice, payments, credits)}
             step="0.01"
             value={form.amount}
             onValue={(n) => setForm({ ...form, amount: n })}

@@ -7,12 +7,15 @@ export default function WriteError({
   busy,
   onRetry,
   safe,
+  waiting = false,
 }: {
   error: string;
   canRetry: boolean;
   busy: boolean;
   onRetry: () => void;
   safe?: string;
+  /** The save failed for want of a signal and will go again by itself. */
+  waiting?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -20,9 +23,26 @@ export default function WriteError({
     ref.current?.focus({ preventScroll: true });
     ref.current?.scrollIntoView({ block: "nearest" });
   }, [error]);
+  // Back online with this save still waiting: retry it, through the same
+  // handler as the button, so whatever follows a save (closing the form,
+  // clearing a draft) happens exactly as if it had been tapped.
+  const retry = useRef(onRetry);
+  retry.current = onRetry;
+  useEffect(() => {
+    if (!waiting) return;
+    const back = () => retry.current();
+    addEventListener("online", back);
+    return () => removeEventListener("online", back);
+  }, [waiting]);
   return (
     <div className="error" role="alert" ref={ref} tabIndex={-1}>
       <p>{error}</p>
+      {waiting && (
+        <p className="waiting-note">
+          <RefreshCw size={13} className="spin" /> Waiting for a connection. It
+          will save by itself the moment the signal is back.
+        </p>
+      )}
       {canRetry && (
         <div className="error-actions">
           <button

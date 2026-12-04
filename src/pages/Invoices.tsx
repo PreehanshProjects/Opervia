@@ -3,7 +3,15 @@ import FilterBar from "../components/FilterBar";
 import Pager from "../components/Pager";
 import type { Customer, InvoiceRow, Page } from "../domain";
 
-const STATUSES = ["All", "Unpaid", "Partial", "Paid", "Overdue", "Void"];
+const STATUSES = [
+  "All",
+  "Unpaid",
+  "Partial",
+  "Overdue",
+  "Paid",
+  "Credited",
+  "Void",
+];
 
 export default function Invoices({
   page,

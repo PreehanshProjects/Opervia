@@ -6,15 +6,17 @@ export default function Stat({
   hint,
   icon,
   featured = false,
+  className = "",
 }: {
   title: string;
   value: string;
   hint: string;
   icon: ReactNode;
   featured?: boolean;
+  className?: string;
 }) {
   return (
-    <div className={`stat-card ${featured ? "featured" : ""}`}>
+    <div className={`stat-card ${featured ? "featured" : ""} ${className}`}>
       <div>
         <span>{title}</span>
         <i>{icon}</i>

@@ -16,12 +16,15 @@ async function demo(page: Page, { share = true } = {}) {
     navigator.canShare = () => share;
     navigator.share = async (data?: ShareData) => {
       const file = data!.files![0];
-      const head = new Uint8Array(await file.slice(0, 5).arrayBuffer());
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let body = "";
+      for (const b of bytes) body += String.fromCharCode(b);
       w.__shared = {
         name: file.name,
         type: file.type,
         size: file.size,
-        head: String.fromCharCode(...head),
+        head: body.slice(0, 5),
+        body,
         text: data!.text,
       };
     };
@@ -78,8 +81,12 @@ test("an invoice goes out as an A4 PDF with its message", async ({ page }) => {
   expect(shared.name).toBe("OP-1001 Sample Restaurant.pdf");
   expect(shared.type).toBe("application/pdf");
   expect(shared.head).toBe("%PDF-");
-  expect(shared.size as number).toBeGreaterThan(20_000);
-  expect(shared.text).toMatch(/Rs\s865\.00 is still due/);
+  // A real document, not a picture of one: small, titled, and in text.
+  expect(shared.size as number).toBeLessThan(60_000);
+  expect(shared.body).toContain("/Title (Invoice OP-1001)");
+  expect(shared.body).toContain("/Font");
+  expect(shared.body).not.toContain("/Subtype /Image");
+  expect(shared.text).toMatch(/Rs\s865\.00 is still owed; it is due by/);
 });
 
 test("without a share sheet, the PDF downloads and WhatsApp opens ready", async ({

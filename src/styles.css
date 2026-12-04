@@ -810,6 +810,11 @@ nav button.active svg {
   color: var(--status-unpaid);
   background: var(--status-unpaid-bg);
 }
+/* Settled with the help of a credit note: closed, but not by payment alone. */
+.badge.credited {
+  color: var(--status-paid);
+  background: var(--tint);
+}
 .badge.void {
   color: var(--status-void);
   background: var(--status-void-bg);
@@ -4955,10 +4960,10 @@ nav button.active svg {
     border-radius: 0;
     border-right-width: 0;
   }
-  .page-overview .stat-card:nth-child(2) {
+  .page-overview .stat-card.strip-start {
     border-radius: 12px 0 0 12px;
   }
-  .page-overview .stat-card:nth-child(4) {
+  .page-overview .stat-card.strip-end {
     border-radius: 0 12px 12px 0;
     border-right-width: 1px;
   }
@@ -6311,5 +6316,184 @@ nav button.active svg {
   }
   .aging dt {
     font-size: 9px;
+  }
+}
+
+/* ===================================================================
+   Credit notes.
+   The correction sits with the invoice it corrects: a form beneath the
+   toolbar, a history beneath the payments, and the note itself on the same
+   paper when asked for.
+   =================================================================== */
+.credit-form .credit-reason {
+  grid-column: 1 / -1;
+}
+.credit-form > .btn {
+  margin-top: 14px;
+}
+.credit-history > div {
+  align-items: center;
+}
+.credit-history > div > span {
+  flex: 1;
+  min-width: 0;
+}
+.credit-history .text-button {
+  min-height: 36px;
+  font-size: 12px;
+}
+.credit-view-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 12px 25px;
+  background: var(--tint);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+@media screen and (max-width: 760px) {
+  .credit-view-bar {
+    padding: 12px 16px;
+  }
+  .credit-view-bar .button-row {
+    width: 100%;
+  }
+  .credit-view-bar .btn {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+  }
+  .credit-history > div {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+  .credit-history > div > span {
+    flex-basis: 100%;
+  }
+}
+@media print {
+  .credit-view-bar {
+    display: none !important;
+  }
+}
+
+/* Home: this month against the last, or everything since the start. */
+.period-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+}
+.period-bar p {
+  font-size: 12px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.period-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-sunken);
+}
+.period-switch button {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+.period-switch button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #173f3514;
+}
+@media screen and (max-width: 760px) {
+  .period-bar {
+    gap: 8px 12px;
+    margin-bottom: 10px;
+  }
+  .period-switch button {
+    min-height: 36px;
+  }
+  .period-bar p {
+    flex-basis: 100%;
+  }
+}
+
+/* No signal: said once, at the top, without alarm. */
+.offline-banner {
+  padding: 10px 16px;
+  background: var(--status-partial-bg);
+  color: var(--status-partial);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+.waiting-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* The switch is a row of the figures grid: above them all on a desktop, and on
+   a phone between the balance (always "now") and the three it controls. */
+.stats-grid > .period-bar {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+@media screen and (max-width: 760px) {
+  .page-overview .stats-grid > .stat-card.featured {
+    order: 0;
+  }
+  .page-overview .stats-grid > .period-bar {
+    order: 1;
+    margin: 0 0 10px;
+  }
+  .page-overview .stats-grid > .stat-card:not(.featured) {
+    order: 2;
+  }
+}
+
+@media screen and (max-width: 760px) {
+  /* One credit note per row: what it is, then the amount and the way in. */
+  .payment-history.credit-history > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 12px;
+    text-align: left;
+  }
+  .payment-history.credit-history > div > span {
+    grid-column: 1 / -1;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .payment-history.credit-history > div > b {
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  .payment-history.credit-history .text-button {
+    justify-self: end;
+  }
+}
+
+@media screen and (max-width: 760px) {
+  .credit-view-bar .button-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .credit-view-bar .button-row .text-button {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
 }

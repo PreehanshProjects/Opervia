@@ -74,6 +74,20 @@ export type Expense = {
   category: string;
   amount: number;
 };
+/**
+ * A correction to an invoice that already has money against it. It never edits
+ * the invoice: it is its own numbered document that reduces what is still owed,
+ * by at most that much, with the reason written down.
+ */
+export type CreditNote = {
+  id: string;
+  number: string;
+  invoice_id: string;
+  customer_id: string;
+  date: string;
+  amount: number;
+  reason: string;
+};
 export type Data = {
   business: Business;
   customers: Customer[];
@@ -81,6 +95,8 @@ export type Data = {
   payments: Payment[];
   expenses: Expense[];
   openings: OpeningBalance[];
+  /** Demo mode only; signed in, credit notes are fetched per invoice. */
+  creditNotes?: CreditNote[];
 };
 export type InvoiceInput = Pick<
   Invoice,
@@ -147,15 +163,36 @@ export const paid = (invoice: Invoice, payments: Payment[]) =>
       .filter((p) => p.invoice_id === invoice.id)
       .reduce((sum, p) => sum.plus(p.amount), new Decimal(0)),
   );
-export const balance = (invoice: Invoice, payments: Payment[]) =>
+export const credited = (invoice: Invoice, credits: CreditNote[] = []) =>
+  roundMoney(
+    credits
+      .filter((c) => c.invoice_id === invoice.id)
+      .reduce((sum, c) => sum.plus(c.amount), new Decimal(0)),
+  );
+/** What is still owed: the total, less payments, less credit notes. */
+export const balance = (
+  invoice: Invoice,
+  payments: Payment[],
+  credits: CreditNote[] = [],
+) =>
   invoice.voided
     ? 0
-    : roundMoney(new Decimal(invoice.total).minus(paid(invoice, payments)));
-export function status(invoice: Invoice, payments: Payment[]) {
+    : roundMoney(
+        new Decimal(invoice.total)
+          .minus(paid(invoice, payments))
+          .minus(credited(invoice, credits)),
+      );
+export function status(
+  invoice: Invoice,
+  payments: Payment[],
+  credits: CreditNote[] = [],
+) {
   if (invoice.voided) return "Void";
-  if (balance(invoice, payments) <= 0) return "Paid";
+  if (balance(invoice, payments, credits) <= 0)
+    return credited(invoice, credits) > 0 ? "Credited" : "Paid";
   if (invoice.due_date < today()) return "Overdue";
-  if (paid(invoice, payments) > 0) return "Partial";
+  if (paid(invoice, payments) + credited(invoice, credits) > 0)
+    return "Partial";
   return "Unpaid";
 }
 /**
@@ -163,15 +200,24 @@ export function status(invoice: Invoice, payments: Payment[]) {
  * has been settled, so the owner may correct the document — the same sheet,
  * rewritten, keeping its number. A voided invoice is closed and stays closed.
  */
-export const canEditInvoice = (invoice: Invoice, payments: Payment[]) =>
-  !invoice.voided && paid(invoice, payments) === 0;
+export const canEditInvoice = (
+  invoice: Invoice,
+  payments: Payment[],
+  credits: CreditNote[] = [],
+) =>
+  !invoice.voided &&
+  paid(invoice, payments) === 0 &&
+  credited(invoice, credits) === 0;
 /**
  * Removing an invoice altogether. Allowed on the same condition — no payments —
  * which covers one just created in error and every voided one, since voiding
  * already requires that nothing was paid. The number is never reused.
  */
-export const canDeleteInvoice = (invoice: Invoice, payments: Payment[]) =>
-  paid(invoice, payments) === 0;
+export const canDeleteInvoice = (
+  invoice: Invoice,
+  payments: Payment[],
+  credits: CreditNote[] = [],
+) => paid(invoice, payments) === 0 && credited(invoice, credits) === 0;
 /**
  * A customer who has been invoiced is part of the financial record and cannot be
  * removed — the same principle that lets an invoice be voided but never deleted.
@@ -248,7 +294,7 @@ export type LedgerRow = {
   date: string;
   label: string;
   detail: string;
-  type: "Opening" | "Invoice" | "Payment" | "Expense";
+  type: "Opening" | "Invoice" | "Payment" | "Credit" | "Expense";
   debit: number;
   credit: number;
   balance: number;
@@ -391,6 +437,22 @@ export function ledger(
         credit: p.amount,
       })),
   );
+  // A credit note reduces what is owed, so it is a credit in the account
+  // ledger. It is not money, so the cash book never shows one.
+  if (mode === "account")
+    rows.push(
+      ...(data.creditNotes ?? [])
+        .filter((c) => invoices.some((i) => i.id === c.invoice_id))
+        .map((c) => ({
+          id: c.id,
+          date: c.date,
+          label: c.number,
+          detail: `Credit note · ${invoices.find((i) => i.id === c.invoice_id)?.number} · ${c.reason}`,
+          type: "Credit" as const,
+          debit: 0,
+          credit: c.amount,
+        })),
+    );
   // Expenses are money out of the business, owed to nobody, so they appear in
   // the cash book only — never in a customer's receivables ledger.
   if (mode === "cash") {
@@ -409,7 +471,13 @@ export function ledger(
   // Same-day ordering is explicit so the running balance never reshuffles:
   // what was already owed, then what was billed, then what was received, then
   // what was spent.
-  const rank = { Opening: 0, Invoice: 1, Payment: 2, Expense: 3 } as const;
+  const rank = {
+    Opening: 0,
+    Invoice: 1,
+    Payment: 2,
+    Credit: 2,
+    Expense: 3,
+  } as const;
   return runBalance(
     rows.sort(
       (a, b) =>
@@ -494,6 +562,8 @@ const slice = <T>(rows: T[], limit = 25, offset = 0): Page<T> => ({
 export type InvoiceRow = Invoice & {
   balance_due: number;
   derived_status: string;
+  /** Total of credit notes against it. */
+  credited?: number;
 };
 export function queryInvoices(
   data: Data,
@@ -505,7 +575,7 @@ export function queryInvoices(
       (i) =>
         (!q.status ||
           q.status === "All" ||
-          status(i, data.payments) === q.status) &&
+          status(i, data.payments, data.creditNotes) === q.status) &&
         (!q.customer_id || i.customer_id === q.customer_id) &&
         inRange(i.date, q.from, q.to) &&
         (!needle ||
@@ -520,8 +590,9 @@ export function queryInvoices(
     total: page.total,
     rows: page.rows.map((i) => ({
       ...i,
-      balance_due: balance(i, data.payments),
-      derived_status: status(i, data.payments),
+      balance_due: balance(i, data.payments, data.creditNotes),
+      derived_status: status(i, data.payments, data.creditNotes),
+      credited: credited(i, data.creditNotes),
     })),
   };
 }
@@ -573,24 +644,19 @@ export function queryLedger(data: Data, q: LedgerQuery = {}): LedgerPage {
 /** Every headline figure, over the whole workspace. Mirrors workspace_summary(). */
 export function summarise(data: Data) {
   const live = data.invoices.filter((i) => !i.voided);
-  const unpaid = live.filter((i) => balance(i, data.payments) > 0);
+  const owed = (i: Invoice) => balance(i, data.payments, data.creditNotes);
+  const unpaid = live.filter((i) => owed(i) > 0);
   const overdue = unpaid.filter((i) => i.due_date < today());
   return {
     invoiceOutstanding: roundMoney(
-      unpaid.reduce(
-        (s, i) => s.plus(balance(i, data.payments)),
-        new Decimal(0),
-      ),
+      unpaid.reduce((s, i) => s.plus(owed(i)), new Decimal(0)),
     ),
     openingOutstanding: totalOpeningOutstanding(data),
     unpaidCount: unpaid.length,
     invoiceCount: live.length,
     overdueCount: overdue.length,
     overdueAmount: roundMoney(
-      overdue.reduce(
-        (s, i) => s.plus(balance(i, data.payments)),
-        new Decimal(0),
-      ),
+      overdue.reduce((s, i) => s.plus(owed(i)), new Decimal(0)),
     ),
     received: roundMoney(
       data.payments.reduce((s, p) => s.plus(p.amount), new Decimal(0)),
@@ -603,3 +669,42 @@ export function summarise(data: Data) {
   };
 }
 export type Summary = ReturnType<typeof summarise>;
+
+/**
+ * What happened between two dates: billed, credited, received and spent.
+ * Mirrors period_summary(). Billed counts invoices raised (not void) in the
+ * period; received counts every payment dated in it.
+ */
+export function summarisePeriod(data: Data, from: string, to: string) {
+  const within = (date: string) => date >= from && date <= to;
+  const raised = data.invoices.filter((i) => !i.voided && within(i.date));
+  const sum = (values: number[]) =>
+    roundMoney(values.reduce((s, v) => s.plus(v), new Decimal(0)));
+  return {
+    billed: sum(raised.map((i) => i.total)),
+    invoices: raised.length,
+    credited: sum(
+      (data.creditNotes ?? [])
+        .filter((c) => within(c.date))
+        .map((c) => c.amount),
+    ),
+    received: sum(
+      data.payments.filter((p) => within(p.date)).map((p) => p.amount),
+    ),
+    expenses: sum(
+      data.expenses.filter((e) => within(e.date)).map((e) => e.amount),
+    ),
+  };
+}
+export type PeriodSummary = ReturnType<typeof summarisePeriod>;
+
+/** The first and last day of the calendar month a date falls in. */
+export function monthSpan(date: string, offset = 0) {
+  const d = new Date(`${date.slice(0, 7)}-01T12:00:00`);
+  d.setMonth(d.getMonth() + offset);
+  const first = new Date(d);
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0, 12);
+  const iso = (x: Date) =>
+    `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+  return { from: iso(first), to: iso(last) };
+}

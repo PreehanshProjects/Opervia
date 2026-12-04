@@ -1,9 +1,4 @@
-import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  Plus,
-  Wallet,
-} from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Plus, Wallet } from "lucide-react";
 import FilterBar from "../components/FilterBar";
 import Pager from "../components/Pager";
 import Empty from "../components/Empty";

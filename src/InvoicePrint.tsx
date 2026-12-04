@@ -2,22 +2,27 @@ import {
   type Business,
   type Invoice,
   type Payment,
+  type CreditNote,
   money,
   dateLabel,
   lineTotal,
   paid,
   balance,
+  credited,
 } from "./domain";
 export default function InvoicePrint({
   invoice,
   business,
   payments,
+  credits = [],
   blank = false,
   mono = false,
 }: {
   invoice?: Invoice;
   business: Business;
   payments: Payment[];
+  /** Credit notes against this invoice, shown as their own line. */
+  credits?: CreditNote[];
   blank?: boolean;
   /**
    * Ink-saving mode: the green identity drops out and the sheet is set in black
@@ -185,12 +190,18 @@ export default function InvoicePrint({
                 : money(paid(invoice!, payments))}
             </b>
           </p>
+          {!blank && credited(invoice!, credits) > 0 && (
+            <p>
+              <span>Credit notes</span>
+              <b>{money(credited(invoice!, credits))}</b>
+            </p>
+          )}
           <p>
             <span>Balance due</span>
             <b>
               {blank
                 ? "........................"
-                : money(balance(invoice!, payments))}
+                : money(balance(invoice!, payments, credits))}
             </b>
           </p>
         </div>

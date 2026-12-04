@@ -11,14 +11,36 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
+import { useState } from "react";
 import Stat from "../components/Stat";
 import InvoiceTable from "../components/InvoiceTable";
-import { money, roundMoney, type InvoiceRow, type Summary } from "../domain";
+import {
+  money,
+  roundMoney,
+  type InvoiceRow,
+  type PeriodSummary,
+  type Summary,
+} from "../domain";
+
+/** How a month compares with the one before, in words. */
+function versus(now: number, last: number, lastLabel: string) {
+  if (!last)
+    return now ? `Nothing in ${lastLabel}` : `Nothing in ${lastLabel} either`;
+  const change = Math.round(((now - last) / last) * 100);
+  const trend =
+    change === 0
+      ? "the same"
+      : change > 0
+        ? `up ${change}%`
+        : `down ${-change}%`;
+  return `${money(last)} in ${lastLabel} · ${trend}`;
+}
 import type { Page } from "../lib/nav";
 
 export default function Overview({
   demo,
   setup,
+  period,
   totals,
   recent,
   loading,
@@ -38,6 +60,16 @@ export default function Overview({
   demo: boolean;
   /** First-run progress; null once there is nothing left to set up. */
   setup: { business: boolean; customer: boolean; invoice: boolean } | null;
+  /**
+   * This month and last, from period_summary(). Null until it loads, or when
+   * the server predates it; Home then shows the all-time figures alone.
+   */
+  period: {
+    now: PeriodSummary;
+    last: PeriodSummary;
+    nowLabel: string;
+    lastLabel: string;
+  } | null;
   /** Whole-workspace figures from the server; null until the first load lands. */
   totals: Summary | null;
   recent: InvoiceRow[];
@@ -56,6 +88,8 @@ export default function Overview({
   onAddExpense: () => void;
   onReviewOverdue: () => void;
 }) {
+  const [view, setView] = useState<"month" | "all">("month");
+  const month = view === "month" && period ? period : null;
   const unpaidCount = totals?.unpaidCount ?? 0;
   const overdueCount = totals?.overdueCount ?? 0;
   const steps = setup
@@ -111,35 +145,101 @@ export default function Overview({
         </section>
       )}
       <section className="stats-grid">
+        {period && (
+          <div className="period-bar">
+            <div
+              className="period-switch"
+              role="group"
+              aria-label="Figures for"
+            >
+              <button
+                type="button"
+                aria-pressed={view === "month"}
+                onClick={() => setView("month")}
+              >
+                This month
+              </button>
+              <button
+                type="button"
+                aria-pressed={view === "all"}
+                onClick={() => setView("all")}
+              >
+                All time
+              </button>
+            </div>
+            <p>
+              {month
+                ? `Billed in ${month.nowLabel}: ${money(month.now.billed)} · ${month.now.invoices} ${month.now.invoices === 1 ? "invoice" : "invoices"}${month.now.credited ? ` · ${money(month.now.credited)} credited` : ""}`
+                : "Since you started using Opervia"}
+            </p>
+          </div>
+        )}
         <Stat
           title="Outstanding invoices"
           value={money(outstanding)}
           hint={
             openingOwed > 0
-              ? `${unpaidCount} invoices, plus ${money(openingOwed)} from before Opervia`
-              : `${unpaidCount} invoices awaiting payment`
+              ? `${unpaidCount} ${unpaidCount === 1 ? "invoice" : "invoices"}, plus ${money(openingOwed)} from before Opervia`
+              : `${unpaidCount} ${unpaidCount === 1 ? "invoice" : "invoices"} awaiting payment`
           }
           icon={<FileText size={19} />}
           featured
         />
-        <Stat
-          title="Payments received"
-          value={money(received)}
-          hint="All recorded customer payments"
-          icon={<ArrowDownLeft size={20} />}
-        />
-        <Stat
-          title="Business expenses"
-          value={money(expenses)}
-          hint={`${totals?.expenseCount ?? 0} ${totals?.expenseCount === 1 ? "expense" : "expenses"} recorded`}
-          icon={<ArrowUpRight size={20} />}
-        />
-        <Stat
-          title="Net cash movement"
-          value={money(roundMoney(received - expenses))}
-          hint="Payments received minus expenses"
-          icon={<Wallet size={19} />}
-        />
+        {month ? (
+          <>
+            <Stat
+              className="strip-start"
+              title={`Received in ${month.nowLabel}`}
+              value={money(month.now.received)}
+              hint={versus(
+                month.now.received,
+                month.last.received,
+                month.lastLabel,
+              )}
+              icon={<ArrowDownLeft size={20} />}
+            />
+            <Stat
+              title={`Spent in ${month.nowLabel}`}
+              value={money(month.now.expenses)}
+              hint={versus(
+                month.now.expenses,
+                month.last.expenses,
+                month.lastLabel,
+              )}
+              icon={<ArrowUpRight size={20} />}
+            />
+            <Stat
+              className="strip-end"
+              title={`Net cash movement, ${month.nowLabel}`}
+              value={money(roundMoney(month.now.received - month.now.expenses))}
+              hint="Received minus spent. Not profit."
+              icon={<Wallet size={19} />}
+            />
+          </>
+        ) : (
+          <>
+            <Stat
+              className="strip-start"
+              title="Payments received"
+              value={money(received)}
+              hint="All recorded customer payments"
+              icon={<ArrowDownLeft size={20} />}
+            />
+            <Stat
+              title="Business expenses"
+              value={money(expenses)}
+              hint={`${totals?.expenseCount ?? 0} ${totals?.expenseCount === 1 ? "expense" : "expenses"} recorded`}
+              icon={<ArrowUpRight size={20} />}
+            />
+            <Stat
+              className="strip-end"
+              title="Net cash movement"
+              value={money(roundMoney(received - expenses))}
+              hint="Payments received minus expenses"
+              icon={<Wallet size={19} />}
+            />
+          </>
+        )}
       </section>
       {/* Phones only. The four things done at a counter, in one thumb row. The
           heading buttons and the money actions below stand down there, so each
